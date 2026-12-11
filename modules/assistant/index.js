@@ -64,7 +64,7 @@ async function observe(sock, message) {
       if (safety.isSensitive(category)) {
         await sock.sendMessage(message.chat, { text: 'The owner is currently away. I can notify them personally about this sensitive request.' }, { quoted: message.raw });
         await logger.notifyOwner({ type: 'safety', sender, category, text: message.text }).catch(() => {});
-        return { settings, trusts, trust, autoReply: false };
+        return { settings, trusts, trust, autoReply: false, handled: true };
       }
 
       const profile = await personality.getProfile();

@@ -25,6 +25,7 @@ const { handleMessage } = require('./lib/handler');
 const { logInfo, logError } = require('./lib/logger');
 const { serializeMessage } = require('./lib/serialize');
 const { backupDatabase } = require('./lib/backup');
+const cohere = require('./lib/cohere');
 const assistant = require('./modules/assistant');
 const memory = require('./modules/memory');
 
@@ -445,8 +446,15 @@ async function startBot() {
       if (!message) continue;
       appState.messages += 1;
       try { await memory.observe(sock, message); } catch(e){}
-      try { await assistant.observe(sock, message); } catch(e){}
+      let assistantResult;
+      try { assistantResult = await assistant.observe(sock, message); } catch(e){}
       await handleMessage(sock, message, appState);
+      if (!assistantResult?.autoReply && !assistantResult?.handled) {
+        void cohere.replyToIncoming(sock, message, {
+          scope: 'main',
+          isCurrent: () => appState.socket === sock
+        });
+      }
     }
   });
 

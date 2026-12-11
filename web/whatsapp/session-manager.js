@@ -16,6 +16,7 @@ const pino = require('pino');
 const memory = require('../../modules/memory');
 const { serializeMessage } = require('../../lib/serialize');
 const { handleMessage } = require('../../lib/handler');
+const cohere = require('../../lib/cohere');
 const { readJson } = require('../../lib/database');
 const config = require('../../config');
 const { logInfo, logError } = require('../../lib/logger');
@@ -1136,6 +1137,11 @@ class WhatsAppSessionManager {
                         `[WEB WA REPLY] handler completed ` +
                         `userId=${userId} numberId=${numberId}`
                     );
+
+                    void cohere.replyToIncoming(sock, message, {
+                        scope: JSON.stringify(['web', userId, numberId]),
+                        isCurrent: () => session.socket === sock && !session.stopping
+                    });
                 } catch (error) {
                     logError(
                         `Message handling error for web user ${userId}/${numberId}`,
