@@ -17,6 +17,7 @@ const memory = require('../../modules/memory');
 const { serializeMessage } = require('../../lib/serialize');
 const { handleMessage } = require('../../lib/handler');
 const cohere = require('../../lib/cohere');
+const cohereStyle = require('../../lib/cohere-style');
 const { readJson } = require('../../lib/database');
 const config = require('../../config');
 const { logInfo, logError } = require('../../lib/logger');
@@ -906,6 +907,11 @@ class WhatsAppSessionManager {
         }
 
         const socket = session.socket;
+        cohere.cancelPendingReplies(JSON.stringify([
+            'web',
+            session.userId,
+            session.numberId
+        ]));
         session.socket = null;
 
         try {
@@ -1046,6 +1052,8 @@ class WhatsAppSessionManager {
         });
 
         session.socket = sock;
+        const cohereScope = JSON.stringify(['web', userId, numberId]);
+        cohereStyle.installSocket(sock, cohereScope);
 
         sock.ev.on('creds.update', session.saveCreds);
 
@@ -1060,13 +1068,22 @@ class WhatsAppSessionManager {
         });
 
         sock.ev.on('messages.upsert', async ({ messages, type }) => {
-            if (
-                type !== 'notify' ||
-                session.socket !== sock ||
-                session.stopping
-            ) {
+            if (session.socket !== sock || session.stopping) {
                 return;
             }
+
+            if (type === 'append') {
+                for (const raw of messages) {
+                    if (!raw.key?.fromMe) continue;
+                    const message = serializeMessage(sock, raw);
+                    if (!message) continue;
+                    void cohereStyle.observeMessage(sock, message, cohereScope).catch((error) => {
+                        logInfo(`[COHERE STYLE] owner message learning failed (${error.name || 'Error'})`);
+                    });
+                }
+                return;
+            }
+            if (type !== 'notify') return;
 
             for (const raw of messages) {
                 try {
@@ -1082,6 +1099,10 @@ class WhatsAppSessionManager {
                     if (!message) {
                         continue;
                     }
+
+                    void cohereStyle.observeMessage(sock, message, cohereScope).catch((error) => {
+                        logInfo(`[COHERE STYLE] owner message learning failed (${error.name || 'Error'})`);
+                    });
 
                     message.userId = userId;
                     message.numberId = numberId;
@@ -1139,7 +1160,7 @@ class WhatsAppSessionManager {
                     );
 
                     void cohere.replyToIncoming(sock, message, {
-                        scope: JSON.stringify(['web', userId, numberId]),
+                        scope: cohereScope,
                         isCurrent: () => session.socket === sock && !session.stopping
                     });
                 } catch (error) {
@@ -1241,6 +1262,7 @@ class WhatsAppSessionManager {
             return;
         }
 
+        cohere.cancelPendingReplies(JSON.stringify(['web', userId, numberId]));
         session.qr = null;
 
         if (session.stopping) {

@@ -26,6 +26,7 @@ const { logInfo, logError } = require('./lib/logger');
 const { serializeMessage } = require('./lib/serialize');
 const { backupDatabase } = require('./lib/backup');
 const cohere = require('./lib/cohere');
+const cohereStyle = require('./lib/cohere-style');
 const assistant = require('./modules/assistant');
 const memory = require('./modules/memory');
 
@@ -386,6 +387,7 @@ async function startBot() {
   });
 
   appState.socket = sock;
+  cohereStyle.installSocket(sock, 'main');
 
   // initialize assistant with socket (non-blocking)
   try { assistant.init(sock).catch(()=>{}); } catch(e){}
@@ -424,6 +426,7 @@ async function startBot() {
 
     if (connection === 'close') {
       appState.status = 'disconnected';
+      cohere.cancelPendingReplies('main');
       appState.lastDisconnect = new Date().toISOString();
       const statusCode = lastDisconnect?.error?.output?.statusCode;
       const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
@@ -440,10 +443,24 @@ async function startBot() {
   });
 
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
+    if (type === 'append') {
+      for (const raw of messages) {
+        if (!raw.key?.fromMe) continue;
+        const message = serializeMessage(sock, raw);
+        if (!message) continue;
+        void cohereStyle.observeMessage(sock, message, 'main').catch((error) => {
+          logInfo(`[COHERE STYLE] owner message learning failed (${error.name || 'Error'})`);
+        });
+      }
+      return;
+    }
     if (type !== 'notify') return;
     for (const raw of messages) {
       const message = serializeMessage(sock, raw);
       if (!message) continue;
+      void cohereStyle.observeMessage(sock, message, 'main').catch((error) => {
+        logInfo(`[COHERE STYLE] owner message learning failed (${error.name || 'Error'})`);
+      });
       appState.messages += 1;
       try { await memory.observe(sock, message); } catch(e){}
       let assistantResult;

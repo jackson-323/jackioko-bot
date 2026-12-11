@@ -1,5 +1,16 @@
 const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
 const test = require('node:test');
+
+const originalMinDelay = process.env.COHERE_MIN_REPLY_DELAY_MS;
+const originalMaxDelay = process.env.COHERE_MAX_REPLY_DELAY_MS;
+const originalStylePath = process.env.COHERE_STYLE_PROFILE_FILE;
+const profilePath = path.join(os.tmpdir(), `cohere-service-test-${process.pid}.json`);
+process.env.COHERE_MIN_REPLY_DELAY_MS = '45000';
+process.env.COHERE_MAX_REPLY_DELAY_MS = '65000';
+process.env.COHERE_STYLE_PROFILE_FILE = profilePath;
 
 const databasePath = require.resolve('../lib/database');
 const loggerPath = require.resolve('../lib/logger');
@@ -7,16 +18,23 @@ require.cache[databasePath] = {
   id: databasePath,
   filename: databasePath,
   loaded: true,
-  exports: { readJson: () => ({ prefix: '.' }) }
+  exports: { readJson: () => ({ prefix: '.' }), updateJson: () => {} }
 };
 require.cache[loggerPath] = {
   id: loggerPath,
   filename: loggerPath,
   loaded: true,
-  exports: { logInfo: () => {} }
+  exports: { logInfo: () => {}, logError: () => {}, logCommand: () => {} }
 };
 
-const { replyToIncoming } = require('../lib/cohere');
+const { replyToIncoming, cancelPendingReplies } = require('../lib/cohere');
+const cohereStyle = require('../lib/cohere-style');
+if (originalMinDelay === undefined) delete process.env.COHERE_MIN_REPLY_DELAY_MS;
+else process.env.COHERE_MIN_REPLY_DELAY_MS = originalMinDelay;
+if (originalMaxDelay === undefined) delete process.env.COHERE_MAX_REPLY_DELAY_MS;
+else process.env.COHERE_MAX_REPLY_DELAY_MS = originalMaxDelay;
+if (originalStylePath === undefined) delete process.env.COHERE_STYLE_PROFILE_FILE;
+else process.env.COHERE_STYLE_PROFILE_FILE = originalStylePath;
 
 function makeMessage({
   id,
@@ -38,20 +56,66 @@ function makeMessage({
   };
 }
 
-test('Cohere replies are deduplicated and retain isolated scoped history', async () => {
+function createClock() {
+  let now = Date.now();
+  let nextId = 0;
+  const timers = new Map();
+  const originalNow = Date.now;
+  const originalSetTimeout = global.setTimeout;
+  const originalClearTimeout = global.clearTimeout;
+
+  Date.now = () => now;
+  global.setTimeout = (callback, delay, ...args) => {
+    const timer = { id: ++nextId, callback, args, dueAt: now + delay, delay };
+    timers.set(timer.id, timer);
+    return timer.id;
+  };
+  global.clearTimeout = (id) => timers.delete(id);
+
+  return {
+    timers,
+    now: () => now,
+    advance(milliseconds) {
+      now += milliseconds;
+      while (true) {
+        const due = [...timers.values()]
+          .filter((timer) => timer.dueAt <= now)
+          .sort((left, right) => left.dueAt - right.dueAt)[0];
+        if (!due) return;
+        timers.delete(due.id);
+        due.callback(...due.args);
+      }
+    },
+    restore() {
+      Date.now = originalNow;
+      global.setTimeout = originalSetTimeout;
+      global.clearTimeout = originalClearTimeout;
+    }
+  };
+}
+
+async function flushMicrotasks() {
+  for (let index = 0; index < 12; index += 1) await Promise.resolve();
+}
+
+test('Cohere waits, keeps conversations independent, and deduplicates queued messages', async () => {
   const originalFetch = global.fetch;
   const originalApiKey = process.env.COHERE_API_KEY;
   const requests = [];
   const sent = [];
+  const clock = createClock();
   const sock = {
     user: { id: '15559999999:1@s.whatsapp.net' },
-    sendMessage: async (...args) => sent.push(args)
+    ws: { readyState: 1 },
+    sendMessage: async (...args) => {
+      sent.push(args);
+      return { key: { id: `out-${sent.length}` } };
+    }
   };
 
   process.env.COHERE_API_KEY = 'test-key';
   global.fetch = async (url, options) => {
     requests.push({ url, options, body: JSON.parse(options.body) });
-    await new Promise((resolve) => setTimeout(resolve, 5));
     return {
       ok: true,
       status: 200,
@@ -62,47 +126,74 @@ test('Cohere replies are deduplicated and retain isolated scoped history', async
   };
 
   try {
+    await cohereStyle.observeMessage(sock, makeMessage({
+      id: 'owner-style',
+      text: 'hey, thanks!',
+      fromMe: true
+    }), 'main');
+
     const first = makeMessage({ id: 'private-1' });
     const firstReply = replyToIncoming(sock, first, { scope: 'main' });
     const duplicateInFlight = replyToIncoming(sock, first, { scope: 'main' });
+    const otherConversation = replyToIncoming(
+      sock,
+      makeMessage({ id: 'private-other', chat: '15550000003@s.whatsapp.net' }),
+      { scope: 'main' }
+    );
+    await flushMicrotasks();
+
+    const initialTimers = [...clock.timers.values()];
+    assert.equal(initialTimers.length, 2);
+    for (const timer of initialTimers) {
+      assert.ok(timer.delay >= 45000 && timer.delay <= 65000);
+    }
+    clock.advance(44999);
+    await flushMicrotasks();
+    assert.equal(requests.length, 0);
+    assert.equal(sent.length, 0);
+
+    const lastDueAt = Math.max(...initialTimers.map((timer) => timer.dueAt));
+    clock.advance(lastDueAt - clock.now());
+    await flushMicrotasks();
     assert.equal(await firstReply, true);
     assert.equal(await duplicateInFlight, true);
-    assert.equal(await replyToIncoming(sock, first, { scope: 'main' }), false);
-    assert.equal(requests.length, 1);
+    assert.equal(await otherConversation, true);
+    assert.equal(requests.length, 2);
     assert.equal(requests[0].url, 'https://api.cohere.com/v2/chat');
     assert.equal(requests[0].options.headers.Authorization, 'Bearer test-key');
     assert.equal(requests[0].body.model, 'command-a-03-2025');
+    assert.match(requests[0].body.messages[0].content, /manually sent messages/);
+    assert.equal(sent.length, 2);
+    assert.equal(await replyToIncoming(sock, first, { scope: 'main' }), false);
 
-    await replyToIncoming(sock, makeMessage({ id: 'private-2', text: 'Follow up' }), {
-      scope: 'main'
-    });
+    const followUp = replyToIncoming(
+      sock,
+      makeMessage({ id: 'private-follow-up', text: 'Follow up' }),
+      { scope: 'main' }
+    );
+    await flushMicrotasks();
+    const followUpTimer = [...clock.timers.values()][0];
+    assert.ok(followUpTimer.delay >= 45000);
+    clock.advance(44999);
+    await flushMicrotasks();
+    assert.equal(requests.length, 2);
+    clock.advance(followUpTimer.dueAt - clock.now());
+    await flushMicrotasks();
+    assert.equal(await followUp, true);
     assert.deepEqual(
-      requests[1].body.messages.map(({ role }) => role),
+      requests[2].body.messages.map(({ role }) => role),
       ['system', 'user', 'assistant', 'user']
     );
 
-    await replyToIncoming(sock, makeMessage({
-      id: 'different-chat',
-      chat: '15550000003@s.whatsapp.net'
-    }), { scope: 'main' });
-    assert.deepEqual(
-      requests[2].body.messages.map(({ role }) => role),
-      ['system', 'user']
-    );
-
-    await replyToIncoming(sock, makeMessage({ id: 'web-1' }), {
-      scope: 'web:user:number'
+    const webReply = replyToIncoming(sock, makeMessage({ id: 'web-1' }), {
+      scope: JSON.stringify(['web', 'user-1', 'number-1'])
     });
+    await flushMicrotasks();
+    clock.advance([...clock.timers.values()][0].dueAt - clock.now());
+    await flushMicrotasks();
+    assert.equal(await webReply, true);
     assert.deepEqual(
       requests[3].body.messages.map(({ role }) => role),
-      ['system', 'user']
-    );
-
-    await replyToIncoming(sock, makeMessage({ id: 'web-other-number' }), {
-      scope: 'web:user:other-number'
-    });
-    assert.deepEqual(
-      requests[4].body.messages.map(({ role }) => role),
       ['system', 'user']
     );
 
@@ -116,18 +207,91 @@ test('Cohere replies are deduplicated and retain isolated scoped history', async
     ]) {
       assert.equal(await replyToIncoming(sock, skipped, { scope: 'main' }), false);
     }
+    assert.equal(requests.length, requestCount);
 
-    const groupMention = makeMessage({
+    const groupReply = replyToIncoming(sock, makeMessage({
       id: 'group-mentioned',
       chat: '123@g.us',
       mentions: ['15559999999@s.whatsapp.net']
-    });
-    assert.equal(await replyToIncoming(sock, groupMention, { scope: 'main' }), true);
-    assert.equal(requests.length, requestCount + 1);
-    assert.equal(sent.length, 6);
+    }), { scope: 'main' });
+    await flushMicrotasks();
+    clock.advance([...clock.timers.values()][0].dueAt - clock.now());
+    await flushMicrotasks();
+    assert.equal(await groupReply, true);
+
+    const cancelled = replyToIncoming(
+      sock,
+      makeMessage({ id: 'cancel-me' }),
+      { scope: 'cancel-scope' }
+    );
+    await flushMicrotasks();
+    cancelPendingReplies('cancel-scope');
+    await flushMicrotasks();
+    assert.equal(await cancelled, false);
+
+    const disconnected = replyToIncoming(
+      sock,
+      makeMessage({ id: 'disconnect-before-send' }),
+      { scope: 'disconnect-scope' }
+    );
+    await flushMicrotasks();
+    sock.ws.readyState = 3;
+    clock.advance([...clock.timers.values()][0].dueAt - clock.now());
+    await flushMicrotasks();
+    assert.equal(await disconnected, false);
   } finally {
+    clock.restore();
     global.fetch = originalFetch;
     if (originalApiKey === undefined) delete process.env.COHERE_API_KEY;
     else process.env.COHERE_API_KEY = originalApiKey;
+    await fs.rm(profilePath, { force: true });
   }
+});
+
+test('existing command handling continues to execute prefixed commands', async () => {
+  const mocks = [
+    ['../lib/auto', { runAutoFeatures: async () => {} }],
+    ['../lib/permissions', { assertAllowed: async () => null }],
+    ['../lib/cooldown', { checkCooldown: () => null }],
+    ['../lib/antispam', { checkSpam: () => ({ blocked: false }) }],
+    ['../modules/assistant/activity', { touch: async () => {} }],
+    ['../lib/ui', { status: (_level, text) => text }]
+  ];
+
+  for (const [modulePath, exports] of mocks) {
+    const resolved = require.resolve(modulePath);
+    require.cache[resolved] = {
+      id: resolved,
+      filename: resolved,
+      loaded: true,
+      exports
+    };
+  }
+
+  const handlerPath = require.resolve('../lib/handler');
+  delete require.cache[handlerPath];
+  const { handleMessage } = require('../lib/handler');
+  let commandRuns = 0;
+  const commandState = {
+    aliases: new Map(),
+    commands: new Map([['menu', {
+      name: 'menu',
+      cooldown: 0,
+      run: async () => { commandRuns += 1; }
+    }]]),
+    commandsUsed: 0
+  };
+  const message = {
+    text: '.menu',
+    sender: '15550000002@s.whatsapp.net',
+    senderNumber: '15550000002',
+    chat: '15550000001@s.whatsapp.net',
+    isGroup: false,
+    fromMe: false,
+    reply: async () => {}
+  };
+
+  await handleMessage({ sendPresenceUpdate: async () => {} }, message, commandState);
+  assert.equal(commandRuns, 1);
+  assert.equal(commandState.commandsUsed, 1);
 });
