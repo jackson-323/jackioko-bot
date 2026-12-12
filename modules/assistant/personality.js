@@ -164,11 +164,56 @@ async function train(text) {
   return cache;
 }
 
+async function setProfile(update = {}, scope = null) {
+  if (!cache) await ensure();
+  if (!scope) {
+    const allowedKeys = Object.keys(getBaseProfile());
+    for (const key of allowedKeys) {
+      if (update[key] !== undefined) cache[key] = update[key];
+    }
+    if (update.punctuationHabits && typeof update.punctuationHabits === 'object') {
+      cache.punctuationHabits = {
+        ...cache.punctuationHabits,
+        ...update.punctuationHabits
+      };
+    }
+    await autosave();
+    return cache;
+  }
+
+  const persisted = await fs.readJson(FILE, { throws: false }).catch(() => ({}));
+  const accounts = persisted?.accounts && typeof persisted.accounts === 'object'
+    ? { ...persisted.accounts }
+    : {};
+  accounts[scope] = { ...(accounts[scope] || cache), ...update };
+  await fs.writeJson(FILE, { ...getBaseProfile(), ...persisted, accounts }, { spaces: 2 });
+  return accounts[scope];
+}
+
+async function getProfileForScope(scope) {
+  if (!scope) return getProfile();
+  const persisted = await fs.readJson(FILE, { throws: false }).catch(() => ({}));
+  return { ...getBaseProfile(), ...(cache || {}), ...(persisted?.accounts?.[scope] || {}) };
+}
+
+function getProfileForScopeSync(scope) {
+  if (!scope) return cache || getBaseProfile();
+  try {
+    const persisted = fs.readJsonSync(FILE, { throws: false }) || {};
+    return { ...getBaseProfile(), ...(cache || {}), ...(persisted.accounts?.[scope] || {}) };
+  } catch {
+    return { ...getBaseProfile(), ...(cache || {}) };
+  }
+}
+
 module.exports = {
   ensure,
   getProfile,
   autosave,
   learnFromMessage,
   learnFromOutgoing,
-  train
+  train,
+  setProfile,
+  getProfileForScope,
+  getProfileForScopeSync
 };

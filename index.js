@@ -5,6 +5,7 @@ const path = require('path');
 const session = require('express-session');
 const authRoutes = require('./web/routes/auth');
 const archiveRoutes = require('./web/routes/archive');
+const managementRoutes = require('./web/routes/management');
 const whatsappSessionManager = require('./web/whatsapp/session-manager');
 const qrcode = require('qrcode-terminal');
 const pino = require('pino');
@@ -95,6 +96,7 @@ async function startHttpServer() {
   // Authentication API
   app.use('/api/auth', authRoutes);
   app.use('/api/archive', archiveRoutes);
+  app.use('/api/management', managementRoutes);
 
   // ================================
   // WhatsApp Pairing

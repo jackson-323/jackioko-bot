@@ -136,6 +136,10 @@
                 <span class="nav-icon">📱</span>
                 <span class="nav-text">WhatsApp</span>
             </a>
+            <a href="#" class="nav-item" data-view="training" onclick="navigatePortalView('training', event)">
+                <span class="nav-icon">🎓</span>
+                <span class="nav-text">AI Training</span>
+            </a>
 
             <a href="#" class="nav-item" data-view="archive" onclick="navigatePortalView('archive', event)">
                 <span class="nav-icon">🗄️</span>
@@ -306,6 +310,29 @@
                         <p class="archive-empty">Select a WhatsApp number to view messages.</p>
                     </div>
                     <button id="archiveLoadMore" class="btn btn-secondary archive-load-more" type="button" onclick="loadMoreArchiveMessages()" style="display: none;">Load more messages</button>
+                </div>
+            </div>
+        </section>
+
+        <section id="trainingView" class="portal-view" data-view-panel="training" style="display:none;">
+            <div class="archive-heading">
+                <div>
+                    <p class="archive-eyebrow">APPROVED PROMPT EXAMPLES</p>
+                    <h2>AI training</h2>
+                    <p class="archive-subtitle">Approved examples are added to account-specific Cohere prompts. This is retrieval-based learning, not model fine-tuning.</p>
+                </div>
+                <button class="btn btn-secondary" type="button" onclick="loadTrainingExamples()">Refresh</button>
+            </div>
+            <div id="trainingNotice" class="archive-notice"></div>
+            <div class="archive-layout" style="grid-template-columns:minmax(240px,1fr) 2fr;">
+                <div class="archive-numbers-panel">
+                    <h3>Add example</h3>
+                    <label>Original message<textarea id="trainingOriginal" rows="4" style="width:100%;"></textarea></label>
+                    <label>Preferred response<textarea id="trainingPreferred" rows="5" style="width:100%;"></textarea></label>
+                    <button class="btn" type="button" onclick="saveTrainingExample()">Save pending</button>
+                </div>
+                <div class="archive-content">
+                    <div id="trainingExamples" class="archive-messages"></div>
                 </div>
             </div>
         </section>
@@ -941,6 +968,7 @@
     const portalViewTitles = {
         dashboard: "Dashboard",
         whatsapp: "WhatsApp",
+        training: "AI Training",
         archive: "Archive",
         settings: "Settings"
     };
@@ -957,7 +985,7 @@
             event.preventDefault();
         }
 
-        const supportedView = ["dashboard", "whatsapp", "archive"].includes(viewName)
+        const supportedView = ["dashboard", "whatsapp", "archive", "training"].includes(viewName)
             ? viewName
             : "dashboard";
 
@@ -978,6 +1006,80 @@
         if (supportedView === "archive") {
             loadArchiveNumbers();
         }
+        if (supportedView === "training") {
+            loadTrainingExamples();
+        }
+    }
+
+    function escapeArchiveText(value) {
+        const element = document.createElement("span");
+        element.textContent = String(value == null ? "" : value);
+        return element.innerHTML;
+    }
+
+    async function loadTrainingExamples() {
+        const container = document.getElementById("trainingExamples");
+        const notice = document.getElementById("trainingNotice");
+        if (!container) return;
+        container.innerHTML = '<p class="archive-muted">Loading examples...</p>';
+        try {
+            const response = await fetch("/api/management/training");
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || "Unable to load training examples.");
+            if (!data.data.length) {
+                container.innerHTML = '<p class="archive-empty">No training examples yet.</p>';
+                return;
+            }
+            container.innerHTML = data.data.map((item) => `
+                <article class="archive-message">
+                    <strong>${item.status}</strong>
+                    <p><b>User:</b> ${escapeArchiveText(item.original)}</p>
+                    <p><b>Preferred:</b> ${escapeArchiveText(item.preferred)}</p>
+                    <button class="btn btn-secondary" type="button" onclick="approveTrainingExample('${item.id}')">Approve</button>
+                    <button class="btn btn-quiet" type="button" onclick="deleteTrainingExample('${item.id}')">Delete</button>
+                </article>
+            `).join("");
+            if (notice) notice.textContent = "";
+        } catch (error) {
+            container.innerHTML = '<p class="archive-empty">Training examples unavailable.</p>';
+            if (notice) {
+                notice.textContent = error.message;
+                notice.style.color = "#f08a8a";
+            }
+        }
+    }
+
+    async function saveTrainingExample() {
+        const original = document.getElementById("trainingOriginal").value.trim();
+        const preferred = document.getElementById("trainingPreferred").value.trim();
+        if (!original || !preferred) return;
+        const response = await fetch("/api/management/training", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ original, preferred, status: "pending" })
+        });
+        const data = await response.json();
+        if (response.ok) {
+            document.getElementById("trainingOriginal").value = "";
+            document.getElementById("trainingPreferred").value = "";
+            await loadTrainingExamples();
+        } else {
+            document.getElementById("trainingNotice").textContent = data.error || "Unable to save example.";
+        }
+    }
+
+    async function approveTrainingExample(id) {
+        await fetch("/api/management/training/" + encodeURIComponent(id), {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ status: "approved" })
+        });
+        await loadTrainingExamples();
+    }
+
+    async function deleteTrainingExample(id) {
+        await fetch("/api/management/training/" + encodeURIComponent(id), { method: "DELETE" });
+        await loadTrainingExamples();
     }
 
     function setArchiveNotice(message, isError = false) {
