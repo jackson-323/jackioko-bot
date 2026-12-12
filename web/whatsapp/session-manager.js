@@ -1403,7 +1403,12 @@ class WhatsAppSessionManager {
             await fs.ensureDir(accountMemoryDir);
 
             const accountMemory = memory.createInstance({
-                baseDir: accountMemoryDir
+                baseDir: accountMemoryDir,
+                accountIdentity: {
+                    ownerId: userId,
+                    kind: 'website',
+                    numberId
+                }
             });
 
             await accountMemory.init();

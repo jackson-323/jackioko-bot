@@ -165,6 +165,52 @@ pm2 startup
 
 JSON database files live in `database/`. Backups are written to `database/backups/`. Session files live in `auth_info_baileys/`; keep them private.
 
+### Turso database foundation
+
+The Turso/libSQL client and versioned schema are available for future persistent
+data features. Configure `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` as server
+environment variables; never place either value in frontend code. The WhatsApp
+bot does not connect to Turso automatically, and existing JSON archives are not
+migrated by this foundation.
+Account repository calls are scoped by owner, account kind, and WhatsApp number;
+the owner identity must come from trusted server-side authentication state.
+The repository also provides an atomic `archiveMessage` operation with idempotent
+message insertion and conversation latest-timestamp updates. It is not connected
+to live WhatsApp handlers.
+
+Schema migration version 2 rebuilds the `messages` and `media` tables so
+`messages.sent_at_ms` can be `NULL` when WhatsApp provides no valid timestamp.
+The rebuild preserves existing message and media rows and restores their indexes.
+This migration has only been verified with an in-memory database; it has not
+been applied to the live Turso database.
+
+The database health check and schema migration runner are explicit operations:
+
+```js
+const turso = require('./lib/turso');
+const { runMigrations } = require('./lib/turso-migrations');
+
+await turso.checkHealth();
+await runMigrations();
+```
+
+For local database tests, run `npm run test:database`.
+
+The JSON archive migration tool defaults to a read-only dry-run:
+
+```bash
+npm run migrate:archives -- --dry-run
+```
+
+Review the report before any real import. The explicit `--apply` mode writes
+account, conversation, message, and migration-run records to Turso; it never
+changes or deletes source JSON files. The command exits with status 2 when
+records are skipped, fail validation, or have unresolved account ownership:
+
+```bash
+npm run migrate:archives -- --apply
+```
+
 ## Branding
 
 All menus, help cards, info cards, owner responses, welcome and goodbye messages, sticker metadata, logs, and default footers are branded as JACKIOKO TEC.

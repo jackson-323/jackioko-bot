@@ -19,14 +19,36 @@ const path = require('path');
 const fs = require('fs-extra');
 const config = require('../../config');
 const { logInfo, logError } = require('../../lib/logger');
+const { getAccountId } = require('../../lib/turso-repository');
+const { serializeArchiveRecord } = require('./archive-record');
+const {
+  createTursoArchiveOutbox,
+  recoverPendingArchiveOutboxes,
+  shutdownAllTursoArchiveOutboxes
+} = require('./turso-archive-outbox');
 const Storage = require('./storage');
 const Indexer = require('./indexer');
 const Extractor = require('./extractor');
 const MemoryBackup = require('./backup');
 const MemoryLogger = require('./logger');
 
+const MAIN_ACCOUNT_IDENTITY = Object.freeze({
+  ownerId: 'main',
+  kind: 'main',
+  numberId: 'main'
+});
+
 class MemorySystem {
   constructor(options = {}) {
+    if (!options.accountIdentity) {
+      throw new TypeError('An explicit memory account identity is required.');
+    }
+    this.accountIdentity = Object.freeze({
+      ownerId: String(options.accountIdentity.ownerId || '').trim(),
+      kind: String(options.accountIdentity.kind || ''),
+      numberId: String(options.accountIdentity.numberId || '').trim()
+    });
+    this.accountId = getAccountId(this.accountIdentity);
     this.baseDir = options.baseDir || config.databaseDir;
     this.memoryRoot = options.memoryRoot || path.join(this.baseDir, 'memory');    this.enabled = true;
     this.storage = null;
@@ -57,6 +79,16 @@ class MemorySystem {
     this.cleanupInterval = null;
     this.messageQueue = [];
     this.isProcessingQueue = false;
+    this.archiveOutbox = null;
+  }
+
+  serializeForTurso(message, extractedData, storedMessage) {
+    return serializeArchiveRecord(
+      this.accountIdentity,
+      message,
+      extractedData,
+      storedMessage
+    );
   }
 
   /**
@@ -111,6 +143,32 @@ this.storage = new Storage(
       await this.storage.init();
       await this.indexer.init();
       await this.backup.init();
+
+      this.archiveOutbox = createTursoArchiveOutbox({
+        directory: path.join(this.memoryRoot, 'turso-outbox'),
+        identity: this.accountIdentity,
+        onError: (code) => this.memoryLogger.log(
+          'turso-archive',
+          'Durable archive outbox needs attention.',
+          { code }
+        )
+      });
+      try {
+        await this.archiveOutbox.init();
+        if (this.accountIdentity.kind === 'main') {
+          await recoverPendingArchiveOutboxes(this.memoryRoot, {
+            onError: (code) => this.memoryLogger.log(
+              'turso-archive',
+              'Durable archive outbox needs attention.',
+              { code }
+            )
+          });
+        }
+      } catch (error) {
+        this.memoryLogger.log('turso-archive', 'Outbox initialization failed.', {
+          code: error.code || error.name || 'OUTBOX_INITIALIZATION_FAILED'
+        });
+      }
 
       // Start periodic tasks
       this.startBackupSchedule();
@@ -176,7 +234,41 @@ this.storage = new Storage(
       }
 
       // Store message
-      const storedMessage = await this.storage.storeMessage(message, extractedData);
+      let storedMessage;
+      try {
+        storedMessage = await this.storage.storeMessage(message, extractedData);
+      } catch (error) {
+        let persistedMessages = [];
+        try {
+          persistedMessages = await this.storage.getUserMessages(message.sender, 10000);
+        } catch (readError) {
+          this.memoryLogger.log('turso-archive', 'Could not verify JSON fallback after storage failure.', {
+            code: readError.code || readError.name || 'JSON_ARCHIVE_READ_FAILED'
+          });
+        }
+
+        storedMessage = persistedMessages.find((item) => item.id === message.id);
+        if (!storedMessage) throw error;
+        this.memoryLogger.log(
+          'turso-archive',
+          'Recovered the persisted JSON message after a supplemental storage failure.',
+          { code: error.code || error.name || 'JSON_ARCHIVE_PARTIAL_FAILURE' }
+        );
+      }
+
+      if (this.archiveOutbox && storedMessage?._isNew !== false) {
+        try {
+          await this.archiveOutbox.enqueue(
+            this.serializeForTurso(message, extractedData, storedMessage)
+          );
+        } catch (error) {
+          this.memoryLogger.log(
+            'turso-archive',
+            'Message remains in JSON archive; durable Turso enqueue failed.',
+            { code: error.code || error.name || 'OUTBOX_ENQUEUE_FAILED' }
+          );
+        }
+      }
 
       // Update indexes
       if (storedMessage) {
@@ -350,6 +442,11 @@ this.storage = new Storage(
         this.memoryLogger.log('memory', `Shutdown: queue not empty after ${maxWaitMs}ms, ${this.messageQueue.length} messages remaining`);
       }
       await this.backup.flush();
+      if (this.accountIdentity.kind === 'main') {
+        await shutdownAllTursoArchiveOutboxes();
+      } else {
+        await this.archiveOutbox?.shutdown();
+      }
       this.memoryLogger.log('memory', 'Memory system shutdown');
     } catch (error) {
       logError('Memory: Shutdown error', error);
@@ -358,7 +455,9 @@ this.storage = new Storage(
 }
 
 // Keep the original singleton for the existing bot.
-const defaultMemory = new MemorySystem();
+const defaultMemory = new MemorySystem({
+  accountIdentity: MAIN_ACCOUNT_IDENTITY
+});
 
 // Create an independent memory system for a specific account/session.
 defaultMemory.createInstance = function (options = {}) {

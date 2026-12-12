@@ -3,6 +3,10 @@ const fs = require('fs-extra');
 const path = require('path');
 
 const whatsappSessionManager = require('../whatsapp/session-manager');
+const {
+  countArchiveMessages,
+  listArchiveMessages
+} = require('../../lib/turso-repository');
 
 const router = express.Router();
 
@@ -155,9 +159,11 @@ function messageMatches(message, filters) {
     return false;
   }
 
-  const timestamp = Number(message.timestamp);
-  if (!Number.isFinite(timestamp)) {
-    return false;
+  const timestamp = message.timestamp === null || message.timestamp === undefined
+    ? null
+    : Number(message.timestamp);
+  if (timestamp === null || !Number.isFinite(timestamp)) {
+    return filters.from === null && filters.to === null;
   }
   if (filters.from !== null && timestamp < filters.from) {
     return false;
@@ -177,9 +183,19 @@ function retainNewestMessages(messages, candidates) {
   }
 
   candidates.messages.sort((left, right) => {
-    const timestampDifference = Number(right.timestamp) - Number(left.timestamp);
-    if (timestampDifference !== 0) {
-      return timestampDifference;
+    const leftTimestamp = left.timestamp === null || left.timestamp === undefined
+      ? null
+      : Number(left.timestamp);
+    const rightTimestamp = right.timestamp === null || right.timestamp === undefined
+      ? null
+      : Number(right.timestamp);
+    const leftHasTimestamp = Number.isFinite(leftTimestamp);
+    const rightHasTimestamp = Number.isFinite(rightTimestamp);
+    if (leftHasTimestamp !== rightHasTimestamp) {
+      return leftHasTimestamp ? -1 : 1;
+    }
+    if (leftHasTimestamp && rightHasTimestamp && leftTimestamp !== rightTimestamp) {
+      return rightTimestamp - leftTimestamp;
     }
     return String(right.id || '').localeCompare(String(left.id || ''));
   });
@@ -248,6 +264,46 @@ async function getMessageCount(memoryRoot) {
   return Number.isFinite(stats?.total) ? stats.total : null;
 }
 
+function mapDatabaseMessage(row) {
+  let metadata = {};
+  try {
+    const parsed = JSON.parse(row.metadata_json || '{}');
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      metadata = parsed;
+    }
+  } catch (error) {
+    const parseError = new Error('Stored archive metadata is invalid.');
+    parseError.code = 'INVALID_ARCHIVE_METADATA';
+    throw parseError;
+  }
+
+  return {
+    ...metadata,
+    id: row.message_id,
+    timestamp: row.sent_at_ms === null ? null : Number(row.sent_at_ms),
+    sender: row.sender_jid,
+    chat: row.conversation_jid,
+    messageType: row.message_type,
+    text: row.text,
+    fromMe: Number(row.from_me) === 1
+  };
+}
+
+function createArchivePageResponse(numberId, messages, page, limit, hasMore) {
+  return {
+    success: true,
+    data: { numberId, messages, page, limit, hasMore }
+  };
+}
+
+function logDatabaseFallback(error) {
+  if (error.code === 'ACCOUNT_NOT_FOUND') return;
+  console.warn(
+    '[ARCHIVE] Turso operation failed; using JSON archive fallback.',
+    error.code || error.name || 'TURSO_DATABASE_ERROR'
+  );
+}
+
 router.use(requireAuthentication);
 
 router.get('/numbers', async (req, res) => {
@@ -296,7 +352,14 @@ router.get('/numbers', async (req, res) => {
         status: session.status || ownedNumber.session?.status || 'disconnected',
         registered: Boolean(session.registered || ownedNumber.session?.registered),
         connected: Boolean(session.connected || ownedNumber.session?.status === 'connected'),
-        messageCount: await getMessageCount(ownedNumber.memoryRoot)
+        messageCount: await countArchiveMessages({
+          ownerId: userId,
+          kind: 'website',
+          numberId
+        }).catch(async (error) => {
+          logDatabaseFallback(error);
+          return getMessageCount(ownedNumber.memoryRoot);
+        })
       });
     }
 
@@ -331,20 +394,39 @@ router.get('/:numberId/messages', async (req, res) => {
       to: parseTimestamp(req.query.to, 'to')
     };
 
-    const messages = await collectMessages(ownedNumber.memoryRoot, filters);
-    const start = (page - 1) * limit;
-    const data = messages.slice(start, start + limit);
-
-    return res.json({
-      success: true,
-      data: {
-        numberId,
-        messages: data,
+    const identity = {
+      ownerId: String(req.session.userId),
+      kind: 'website',
+      numberId
+    };
+    try {
+      const archivePage = await listArchiveMessages(identity, {
         page,
         limit,
-        hasMore: start + data.length < messages.length
-      }
-    });
+        ...filters,
+        fromMs: filters.from,
+        toMs: filters.to
+      });
+      return res.json(createArchivePageResponse(
+        numberId,
+        archivePage.rows.map(mapDatabaseMessage),
+        page,
+        limit,
+        archivePage.hasMore
+      ));
+    } catch (error) {
+      logDatabaseFallback(error);
+      const messages = await collectMessages(ownedNumber.memoryRoot, filters);
+      const start = (page - 1) * limit;
+      const data = messages.slice(start, start + limit);
+      return res.json(createArchivePageResponse(
+        numberId,
+        data,
+        page,
+        limit,
+        start + data.length < messages.length
+      ));
+    }
   } catch (error) {
     const statusCode = error.statusCode || 500;
     return res.status(statusCode).json({
@@ -391,3 +473,6 @@ router.get('/:numberId/stats', async (req, res) => {
 });
 
 module.exports = router;
+module.exports.mapDatabaseMessage = mapDatabaseMessage;
+module.exports.createArchivePageResponse = createArchivePageResponse;
+module.exports.collectMessages = collectMessages;
