@@ -1150,7 +1150,9 @@
     }
 
     function renderArchiveMessage(message) {
-        const timestamp = Number(message.timestamp);
+        const timestamp = message.timestamp === null || message.timestamp === undefined
+            ? Number.NaN
+            : Number(message.timestamp);
         const date = Number.isFinite(timestamp) ? new Date(timestamp).toLocaleString() : "Unknown time";
         const sender = message.fromMe ? "Me" : (message.sender || "Unknown sender");
         const text = message.text || (message.mediaInfo && message.mediaInfo.caption) || "";
