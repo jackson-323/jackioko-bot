@@ -51,10 +51,13 @@ router.get('/overview', asyncRoute(async (req, res) => {
       numberId: session.numberId,
       status: session.status,
       connected: Boolean(session.connected),
-      number: session.number || null
+      number: session.number || null,
+      lastConnectedAt: session.lastConnectedAt || null,
+      reconnecting: Boolean(session.reconnecting)
     });
   }
   const examples = await training.list(getScope(req));
+  const aiSettings = accountAiSettings.get(getScope(req));
   res.json({
     success: true,
     data: {
@@ -62,7 +65,7 @@ router.get('/overview', asyncRoute(async (req, res) => {
       trainingExamples: examples.length,
       approvedExamples: examples.filter((item) => item.status === 'approved').length,
       pendingExamples: examples.filter((item) => item.status === 'pending').length,
-      aiEnabled: accountAiSettings.get(getScope(req)).enabled
+      aiEnabled: aiSettings.enabled && aiSettings.automation.autoReplies
     }
   });
 }));
@@ -153,7 +156,7 @@ router.get('/settings', asyncRoute(async (req, res) => {
     success: true,
     data: {
       ...accountAiSettings.get(scope),
-      personality: await personality.getProfileForScope(scope)
+      legacyPersonality: await personality.getProfileForScope(scope)
     }
   });
 }));
@@ -162,26 +165,21 @@ router.put('/settings', async (req, res) => {
   try {
     const scope = getScope(req);
     const body = getBody(req);
-    const personalityUpdates = {};
-    const allowed = {
-      preferredLanguage: (value) => typeof value === 'string' && value.trim().length <= 40,
-      writingTone: (value) => ['friendly', 'professional', 'casual', 'warm', 'formal'].includes(value),
-      conversationStyle: (value) => ['concise', 'balanced', 'detailed'].includes(value),
-      replyLength: (value) => ['short', 'medium', 'long'].includes(value)
-    };
-    for (const [field, validate] of Object.entries(allowed)) {
-      if (body.personality?.[field] !== undefined) {
-        if (!validate(body.personality[field])) {
-          return res.status(400).json({ success: false, error: `Invalid ${field} setting.` });
-        }
-        personalityUpdates[field] = body.personality[field];
-      }
+    const updates = { ...body };
+    delete updates.legacyPersonality;
+    if (updates.personality) {
+      const { personality: oldPersonality, ...otherUpdates } = updates;
+      updates.ai = {
+        ...(otherUpdates.ai || {}),
+        ...(oldPersonality.preferredLanguage !== undefined ? { language: oldPersonality.preferredLanguage } : {}),
+        ...(oldPersonality.writingTone !== undefined ? { tone: oldPersonality.writingTone } : {}),
+        ...(oldPersonality.conversationStyle !== undefined ? { style: oldPersonality.conversationStyle } : {}),
+        ...(oldPersonality.replyLength !== undefined ? { replyLength: oldPersonality.replyLength } : {})
+      };
+      Object.assign(updates, otherUpdates);
     }
-    const settings = await accountAiSettings.set(scope, body);
-    const profile = Object.keys(personalityUpdates).length
-      ? await personality.setProfile(personalityUpdates, scope)
-      : await personality.getProfileForScope(scope);
-    res.json({ success: true, data: { ...settings, personality: profile } });
+    const settings = await accountAiSettings.set(scope, updates);
+    res.json({ success: true, data: settings });
   } catch (error) {
     const statusCode = error.statusCode || 500;
     res.status(statusCode).json({

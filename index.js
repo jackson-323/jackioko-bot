@@ -30,6 +30,7 @@ const cohere = require('./lib/cohere');
 const cohereStyle = require('./lib/cohere-style');
 const assistant = require('./modules/assistant');
 const memory = require('./modules/memory');
+const accountAiSettings = require('./modules/account-ai-settings');
 
 const appState = {
   socket: null,
@@ -466,7 +467,24 @@ async function startBot() {
       appState.messages += 1;
       try { await memory.observe(sock, message); } catch(e){}
       let assistantResult;
-      try { assistantResult = await assistant.observe(sock, message); } catch(e){}
+      try {
+        const aiSettings = accountAiSettings.get('main');
+        if (message.fromMe || (
+          cohere.isEligible(sock, message, aiSettings) &&
+          !accountAiSettings.isQuietHours(aiSettings)
+        )) {
+          assistantResult = await assistant.observe(sock, message, {
+            sendReply: (reply, target) => cohere.sendPreparedReply(sock, target, reply, { scope: 'main' }),
+            startTyping: (target) => cohere.startTyping(
+              sock,
+              target.chat,
+              accountAiSettings.get('main')
+            )
+          });
+        }
+      } catch (error) {
+        logError('Assistant message observation failed', error);
+      }
       await handleMessage(sock, message, appState);
       if (!assistantResult?.autoReply && !assistantResult?.handled) {
         void cohere.replyToIncoming(sock, message, {

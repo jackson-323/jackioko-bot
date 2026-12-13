@@ -33,7 +33,16 @@ require.cache[loggerPath] = {
   exports: { logInfo: () => {}, logError: () => {}, logCommand: () => {} }
 };
 
-const { replyToIncoming, cancelPendingReplies } = require('../lib/cohere');
+const {
+  replyToIncoming,
+  sendPreparedReply,
+  cancelPendingReplies,
+  isEligible,
+  isConversationOnCooldown,
+  rememberConversationReply,
+  startTyping,
+  splitReplyMessages
+} = require('../lib/cohere');
 const cohereStyle = require('../lib/cohere-style');
 const accountAiSettings = require('../modules/account-ai-settings');
 const training = require('../modules/training');
@@ -210,6 +219,157 @@ test('Cohere waits, keeps conversations independent, and deduplicates queued mes
 
     const webReply = replyToIncoming(sock, makeMessage({ id: 'web-1' }), {
       scope: JSON.stringify(['web', 'user-1', 'number-1'])
+    });
+
+    test('reply controls enforce account automation, scopes, cooldown, and typing lifecycle', async () => {
+      const sock = {
+        user: { id: '15559999999:1@s.whatsapp.net' },
+        sendPresenceUpdate: async (status, chat) => presence.push([status, chat])
+      };
+      const presence = [];
+      const mainScope = 'control-main';
+      const otherScope = 'control-other';
+      const accountAiSettings = require('../modules/account-ai-settings');
+
+      const original = accountAiSettings.get(mainScope);
+      const message = makeMessage({ id: 'policy-message' });
+      assert.equal(isEligible(sock, message, original), true);
+
+      const restricted = await accountAiSettings.set(mainScope, {
+        automation: {
+          autoReplies: false,
+          ignoredContacts: [message.sender],
+          conversationCooldownSeconds: 30
+        }
+      });
+      assert.equal(isEligible(sock, message, restricted), false);
+      assert.equal(accountAiSettings.get(otherScope).automation.autoReplies, true);
+
+      const privateDisabled = await accountAiSettings.set(mainScope, {
+        automation: { autoReplies: true, privateChats: false }
+      });
+      assert.equal(isEligible(sock, message, privateDisabled), false);
+
+      const groupSettings = await accountAiSettings.set(mainScope, {
+        automation: { privateChats: true, groupChats: false }
+      });
+      const group = makeMessage({
+        id: 'policy-group',
+        chat: '120363000000000000@g.us',
+        mentions: ['15559999999@s.whatsapp.net']
+      });
+      assert.equal(isEligible(sock, group, groupSettings), false);
+      assert.equal(isEligible(sock, makeMessage({ id: 'status', chat: 'status@broadcast' }), groupSettings), false);
+      assert.equal(isEligible(sock, makeMessage({ id: 'unsupported', type: 'imageMessage' }), groupSettings), false);
+
+      rememberConversationReply(mainScope, message.chat, 100000);
+      assert.equal(isConversationOnCooldown(mainScope, message.chat, groupSettings, 110000), true);
+      assert.equal(isConversationOnCooldown(otherScope, message.chat, groupSettings, 110000), false);
+
+      const clock = createClock();
+      try {
+        const stop = startTyping(sock, message.chat, {
+          timing: { typingIndicator: true, typingDurationSeconds: 2 }
+        });
+        await flushMicrotasks();
+        assert.deepEqual(presence, [['composing', message.chat]]);
+        clock.advance(2000);
+        await flushMicrotasks();
+        stop();
+        await flushMicrotasks();
+        assert.deepEqual(presence, [
+          ['composing', message.chat],
+          ['paused', message.chat]
+        ]);
+      } finally {
+        clock.restore();
+      }
+      assert.deepEqual(splitReplyMessages('First part.\n\nFollow-up part.'), ['First part.', 'Follow-up part.']);
+    });
+
+    test('configured delay is applied before automatic sends and between follow-up parts', async () => {
+      const originalFetch = global.fetch;
+      const originalApiKey = process.env.COHERE_API_KEY;
+      const clock = createClock();
+      const sent = [];
+      const scope = 'timing-live-test';
+      const sock = {
+        user: { id: '15559999999:1@s.whatsapp.net' },
+        ws: { readyState: 1 },
+        sendMessage: async (...args) => { sent.push(args); },
+        sendPresenceUpdate: async () => {}
+      };
+      await accountAiSettings.set(scope, {
+        timing: {
+          minimumDelaySeconds: 0.1,
+          maximumDelaySeconds: 0.3,
+          randomDelay: false,
+          typingIndicator: false,
+          followUpDelaySeconds: 0.2,
+          outgoingMessageDelaySeconds: 0.3
+        }
+      });
+      process.env.COHERE_API_KEY = 'test-key';
+      global.fetch = async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          message: { content: [{ type: 'text', text: 'First answer.\n\nFollow-up answer.' }] }
+        })
+      });
+
+      try {
+        const pending = replyToIncoming(sock, makeMessage({ id: 'timed-send' }), { scope });
+        await flushMicrotasks();
+        assert.equal(sent.length, 0);
+        clock.advance(99);
+        await flushMicrotasks();
+        assert.equal(sent.length, 0);
+
+        clock.advance(1);
+        for (let index = 0; index < 8; index += 1) {
+          await new Promise((resolve) => setImmediate(resolve));
+          await flushMicrotasks();
+          if (sent.length) break;
+        }
+        assert.equal(sent.length, 1);
+        assert.equal(sent[0][1].text, 'First answer.');
+
+        clock.advance(299);
+        await flushMicrotasks();
+        assert.equal(sent.length, 1);
+        clock.advance(1);
+        for (let index = 0; index < 8; index += 1) {
+          await new Promise((resolve) => setImmediate(resolve));
+          await flushMicrotasks();
+          if (sent.length === 2) break;
+        }
+        assert.equal(sent.length, 2);
+        assert.equal(sent[1][1].text, 'Follow-up answer.');
+        assert.equal(await pending, true);
+
+        const preparedReply = sendPreparedReply(
+          sock,
+          makeMessage({ id: 'timed-prepared-send' }),
+          'Prepared away reply.',
+          { scope }
+        );
+        await flushMicrotasks();
+        assert.equal(sent.length, 2);
+        clock.advance(99);
+        await flushMicrotasks();
+        assert.equal(sent.length, 2);
+        clock.advance(1);
+        await flushMicrotasks();
+        assert.equal(await preparedReply, true);
+        assert.equal(sent.length, 3);
+        assert.equal(sent[2][1].text, 'Prepared away reply.');
+      } finally {
+        clock.restore();
+        global.fetch = originalFetch;
+        if (originalApiKey === undefined) delete process.env.COHERE_API_KEY;
+        else process.env.COHERE_API_KEY = originalApiKey;
+      }
     });
     await flushMicrotasks();
     clock.advance([...clock.timers.values()][0].dueAt - clock.now());

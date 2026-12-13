@@ -33,7 +33,11 @@ function attachSocket(sock) {
   sockRef = sock;
 }
 
-async function observe(sock, message) {
+async function observe(sock, message, {
+  sendReply = (text, target) => sock.sendMessage(target.chat, { text }, { quoted: target.raw }),
+  startTyping = () => () => {}
+} = {}) {
+  let stopPreparing = () => {};
   try {
     const settings = await activity.getAssistantSettings();
     const trusts = await trusted.list().catch(() => []);
@@ -60,11 +64,14 @@ async function observe(sock, message) {
 
     if (shouldAutoReply) {
       autoReplyActive = true;
+      stopPreparing = startTyping(message);
       const category = safety.classify(message.text || '');
       if (safety.isSensitive(category)) {
-        await sock.sendMessage(message.chat, { text: 'The owner is currently away. I can notify them personally about this sensitive request.' }, { quoted: message.raw });
+        stopPreparing();
+        const sent = await sendReply('The owner is currently away. I can notify them personally about this sensitive request.', message);
+        if (sent === false) autoReplyActive = false;
         await logger.notifyOwner({ type: 'safety', sender, category, text: message.text }).catch(() => {});
-        return { settings, trusts, trust, autoReply: false, handled: true };
+        return { settings, trusts, trust, autoReply: sent !== false, handled: sent === false };
       }
 
       const profile = await personality.getProfile();
@@ -122,13 +129,17 @@ if (brainReply) {
       }).catch(() => {});
       await memory.updateConversation(sender, message.text || '', reply, { topic: 'incoming', contactType: memorySnapshot.contactType || 'Unknown' }).catch(() => {});
       await memory.autosave().catch(() => {});
-      await sock.sendMessage(message.chat, { text: reply }, { quoted: message.raw });
+      stopPreparing();
+      const sent = await sendReply(reply, message);
+      if (sent === false) autoReplyActive = false;
       await logger.notifyOwner({ type: 'autoreply', sender, reply }).catch(() => {});
-      return { settings, trusts, trust, autoReply: true };
+      return { settings, trusts, trust, autoReply: sent !== false, handled: sent === false };
     }
 
     return { settings, trusts, trust, autoReply: false };
   } catch (error) {
+    stopPreparing();
+    autoReplyActive = false;
     console.error('assistant observe failed', error);
     return null;
   }

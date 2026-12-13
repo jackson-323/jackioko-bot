@@ -370,26 +370,111 @@
             </div>
             <div id="settingsNotice" class="archive-notice" role="status"></div>
             <form class="settings-grid" onsubmit="saveAccountSettings(event)">
-                <section class="settings-card">
+                <section class="settings-card settings-card-wide">
                     <h3>AI behaviour</h3>
                     <label class="settings-toggle"><input id="aiEnabledSetting" type="checkbox"> Enable AI replies</label>
                     <p class="archive-subtitle">Commands continue to work when AI replies are disabled. The setting is scoped to the selected number.</p>
                     <label>Preferred language<input id="aiLanguageSetting" maxlength="40" placeholder="English"></label>
-                </section>
-                <section class="settings-card">
-                    <h3>Personality</h3>
-                    <label>Writing tone
-                        <select id="aiToneSetting">
+                    <div class="settings-field-grid">
+                        <label>Response tone
+                            <select id="aiToneSetting">
                             <option value="friendly">Friendly</option><option value="professional">Professional</option>
                             <option value="casual">Casual</option><option value="warm">Warm</option><option value="formal">Formal</option>
-                        </select>
+                            </select>
+                        </label>
+                        <label>Response style
+                            <select id="aiStyleSetting"><option value="concise">Concise</option><option value="balanced">Balanced</option><option value="detailed">Detailed</option></select>
+                        </label>
+                        <label>Reply length
+                            <select id="aiLengthSetting"><option value="short">Short</option><option value="medium">Medium</option><option value="long">Long</option></select>
+                        </label>
+                        <label>Creativity
+                            <input id="aiTemperatureSetting" type="number" min="0" max="1" step="0.05">
+                        </label>
+                        <label>Context history messages
+                            <input id="aiContextSetting" type="number" min="0" max="40" step="1">
+                        </label>
+                        <label>Maximum response tokens
+                            <input id="aiTokensSetting" type="number" min="50" max="2000" step="10">
+                        </label>
+                    </div>
+                    <div class="settings-switch-grid">
+                        <label class="settings-toggle"><input id="aiGreetingSetting" type="checkbox"> Greeting behaviour</label>
+                        <label class="settings-toggle"><input id="aiFollowUpSetting" type="checkbox"> Follow-up behaviour</label>
+                        <label class="settings-toggle"><input id="aiClarifySetting" type="checkbox"> Ask clarifying questions</label>
+                        <label class="settings-toggle"><input id="aiTrainingSetting" type="checkbox"> Use approved examples</label>
+                        <label class="settings-toggle"><input id="aiMemorySetting" type="checkbox"> Use conversation memory</label>
+                    </div>
+                </section>
+                <section class="settings-card settings-card-wide">
+                    <h3>Message Timing & Automation</h3>
+                    <div class="settings-field-grid">
+                        <label>Minimum / fixed delay (seconds)
+                            <input id="timingMinimumSetting" type="number" min="0" max="3600" step="0.1">
+                        </label>
+                        <label>Maximum delay (seconds)
+                            <input id="timingMaximumSetting" type="number" min="0" max="3600" step="0.1">
+                        </label>
+                        <label>Typing duration (seconds)
+                            <input id="typingDurationSetting" type="number" min="0" max="120" step="0.1">
+                        </label>
+                        <label>Follow-up message delay (seconds)
+                            <input id="followUpDelaySetting" type="number" min="0" max="600" step="0.1">
+                        </label>
+                        <label>Delay between outgoing messages (seconds)
+                            <input id="outgoingDelaySetting" type="number" min="0" max="600" step="0.1">
+                        </label>
+                        <label>Conversation cooldown (seconds)
+                            <input id="conversationCooldownSetting" type="number" min="0" max="86400" step="1">
+                        </label>
+                    </div>
+                    <div class="settings-switch-grid">
+                        <label class="settings-toggle"><input id="randomDelaySetting" type="checkbox"> Random delay within range</label>
+                        <label class="settings-toggle"><input id="typingEnabledSetting" type="checkbox"> Show typing indicator</label>
+                        <label class="settings-toggle"><input id="autoRepliesSetting" type="checkbox"> Automatic replies</label>
+                        <label class="settings-toggle"><input id="privateChatsSetting" type="checkbox"> Reply in private chats</label>
+                        <label class="settings-toggle"><input id="groupChatsSetting" type="checkbox"> Reply in groups (when mentioned)</label>
+                        <label class="settings-toggle"><input id="ownerMessagesSetting" type="checkbox" checked disabled> Always ignore own messages</label>
+                        <label class="settings-toggle"><input id="duplicateProtectionSetting" type="checkbox"> Recent duplicate protection</label>
+                    </div>
+                    <div class="settings-field-grid">
+                        <label>Ignored contacts (WhatsApp IDs, one per line)
+                            <textarea id="ignoredContactsSetting" rows="3" placeholder="254700000000@s.whatsapp.net"></textarea>
+                        </label>
+                        <label>Ignored groups (JIDs, one per line)
+                            <textarea id="ignoredGroupsSetting" rows="3" placeholder="120363000000000000@g.us"></textarea>
+                        </label>
+                        <label>Only allow these contacts (empty = all)
+                            <textarea id="allowedContactsSetting" rows="3"></textarea>
+                        </label>
+                        <label>Only allow these groups (empty = all)
+                            <textarea id="allowedGroupsSetting" rows="3"></textarea>
+                        </label>
+                    </div>
+                    <div class="settings-switch-grid quiet-hours-row">
+                        <label class="settings-toggle"><input id="quietHoursEnabledSetting" type="checkbox"> Enable quiet hours</label>
+                        <label>Start<input id="quietHoursStartSetting" type="time"></label>
+                        <label>End<input id="quietHoursEndSetting" type="time"></label>
+                        <label>Timezone (IANA)<input id="quietHoursTimezoneSetting" placeholder="Africa/Nairobi"></label>
+                    </div>
+                </section>
+                <section class="settings-card">
+                    <h3>Notifications & Privacy</h3>
+                    <div class="settings-switch-grid">
+                        <label class="settings-toggle"><input id="notificationsEnabledSetting" type="checkbox"> Dashboard notifications</label>
+                        <label class="settings-toggle"><input id="notificationSoundSetting" type="checkbox"> Sound notifications</label>
+                        <label class="settings-toggle"><input id="disconnectedNotificationSetting" type="checkbox"> Notify on disconnect</label>
+                        <label class="settings-toggle"><input id="errorNotificationSetting" type="checkbox"> Notify on errors</label>
+                        <label class="settings-toggle"><input id="hidePreviewsSetting" type="checkbox"> Hide archive message previews</label>
+                    </div>
+                </section>
+                <section class="settings-card">
+                    <h3>Dashboard Performance</h3>
+                    <label class="settings-toggle"><input id="autoRefreshSetting" type="checkbox"> Automatically refresh dashboard</label>
+                    <label>Refresh interval (seconds)
+                        <input id="refreshIntervalSetting" type="number" min="5" max="3600" step="1">
                     </label>
-                    <label>Conversation style
-                        <select id="aiStyleSetting"><option value="concise">Concise</option><option value="balanced">Balanced</option><option value="detailed">Detailed</option></select>
-                    </label>
-                    <label>Reply length
-                        <select id="aiLengthSetting"><option value="short">Short</option><option value="medium">Medium</option><option value="long">Long</option></select>
-                    </label>
+                    <p class="archive-subtitle">Only dashboard status and account statistics refresh automatically. Archiving and message replies are unaffected.</p>
                 </section>
                 <div class="settings-actions"><button id="saveSettingsButton" class="btn" type="submit">Save settings</button></div>
             </form>
@@ -503,6 +588,7 @@
 
     </div>
 </div>
+<div id="toastHost" class="toast-host" aria-live="polite" aria-atomic="true"></div>
 <script>
 
     // =========================
@@ -762,6 +848,8 @@
 
     let activeWhatsAppNumberId = null;
     let activeNumberId = "default";
+    let activeAccountSettings = null;
+    let sessionStatusSnapshot = null;
     let whatsappRefreshTimer = null;
     let dashboardRefreshTimer = null;
 
@@ -798,8 +886,19 @@
 
     function startWhatsAppSessionRefresh() {
         stopWhatsAppSessionRefresh();
-        whatsappRefreshTimer = setInterval(loadWhatsAppSessions, 5000);
-        dashboardRefreshTimer = setInterval(loadDashboardOverview, 30000);
+        scheduleDashboardRefresh();
+    }
+
+    function scheduleDashboardRefresh() {
+        if (whatsappRefreshTimer) clearInterval(whatsappRefreshTimer);
+        if (dashboardRefreshTimer) clearInterval(dashboardRefreshTimer);
+        whatsappRefreshTimer = null;
+        dashboardRefreshTimer = null;
+        const performance = activeAccountSettings && activeAccountSettings.performance;
+        if (!performance || !performance.automaticDashboardRefresh) return;
+        const interval = Math.max(5, Number(performance.dashboardRefreshIntervalSeconds) || 30) * 1000;
+        whatsappRefreshTimer = setInterval(loadWhatsAppSessions, interval);
+        dashboardRefreshTimer = setInterval(loadDashboardOverview, interval);
     }
 
     function stopWhatsAppSessionRefresh() {
@@ -849,11 +948,28 @@
             const sessions = data.sessions || [];
             renderWhatsAppSessions(sessions);
             updateActiveAccountOptions(sessions);
+            detectSessionTransitions(sessions);
         } catch (error) {
             console.error("WhatsApp sessions error:", error);
             container.innerHTML =
                 '<p class="empty-sessions">Unable to load WhatsApp sessions.</p>';
+            if (activeAccountSettings?.notifications?.enabled && activeAccountSettings.notifications.errors) {
+                showToast("Unable to refresh WhatsApp session status.", "error", { sound: true });
+            }
         }
+    }
+
+    function detectSessionTransitions(sessions) {
+        const next = new Map(sessions.map((session) => [String(session.numberId), Boolean(session.connected)]));
+        if (sessionStatusSnapshot && activeAccountSettings?.notifications?.enabled &&
+            activeAccountSettings.notifications.disconnectedSessions) {
+            for (const [numberId, wasConnected] of sessionStatusSnapshot.entries()) {
+                if (wasConnected && next.has(numberId) && !next.get(numberId)) {
+                    showToast(`WhatsApp number ${numberId} disconnected.`, "warning", { sound: true });
+                }
+            }
+        }
+        sessionStatusSnapshot = next;
     }
 
     function renderWhatsAppSessions(sessions) {
@@ -875,12 +991,16 @@
                     <div>
                         <h5>${escapeWhatsAppHtml(number)}</h5>
                         <p>Account: ${escapeWhatsAppHtml(session.numberId)}</p>
-                        <p>Status: ${escapeWhatsAppHtml(session.status)} · ${state}</p>
+                        <p>Status: <span class="connection-badge ${session.connected ? "is-connected" : "is-disconnected"}">${escapeWhatsAppHtml(session.status)} · ${state}</span></p>
+                        <p>Reconnect: ${session.reconnecting ? "In progress" : "Idle"}</p>
+                        <p>Last connected: ${escapeWhatsAppHtml(session.lastConnectedAt ? new Date(session.lastConnectedAt).toLocaleString() : "Not recorded")}</p>
                         <p>${qrState}</p>
                     </div>
-                    <button class="btn btn-danger" onclick="disconnectWhatsApp('${escapeWhatsAppAttribute(session.numberId)}')">
-                        Disconnect
-                    </button>
+                    <div class="session-actions">
+                        ${session.connected
+                            ? `<button class="btn btn-danger" onclick="disconnectWhatsApp('${escapeWhatsAppAttribute(session.numberId)}')">Disconnect</button>`
+                            : `<button class="btn btn-secondary" onclick="reconnectWhatsApp('${escapeWhatsAppAttribute(session.numberId)}')">Reconnect</button>`}
+                    </div>
                 </article>
             `;
         }).join("");
@@ -898,6 +1018,49 @@
 
     function escapeWhatsAppAttribute(value) {
         return String(value || "").replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+    }
+
+    async function reconnectWhatsApp(numberId) {
+        if (!window.confirm("Reconnect this WhatsApp number?")) return;
+        try {
+            const response = await fetch("/api/whatsapp/start", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ numberId })
+            });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.message || "Unable to reconnect this number.");
+            showToast(data.message || "Reconnect requested.", "success");
+            await loadWhatsAppSessions();
+        } catch (error) {
+            showToast(error.message, "error");
+        }
+    }
+
+    function showToast(message, type = "info", options = {}) {
+        const host = document.getElementById("toastHost");
+        if (!host) return;
+        const toast = document.createElement("div");
+        toast.className = `toast toast-${type}`;
+        toast.setAttribute("role", "status");
+        toast.textContent = String(message || "");
+        host.appendChild(toast);
+        window.setTimeout(() => toast.remove(), 5000);
+        if (options.sound && activeAccountSettings?.notifications?.sound) {
+            try {
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                const context = new AudioContextClass();
+                const oscillator = context.createOscillator();
+                const gain = context.createGain();
+                oscillator.connect(gain);
+                gain.connect(context.destination);
+                oscillator.frequency.value = type === "error" ? 280 : 660;
+                gain.gain.value = 0.035;
+                oscillator.start();
+                oscillator.stop(context.currentTime + 0.12);
+                oscillator.onended = () => context.close();
+            } catch (_) {}
+        }
     }
 
     async function startWhatsAppQR() {
@@ -1043,6 +1206,7 @@
     }
 
     async function disconnectWhatsApp(numberId) {
+        if (!window.confirm("Disconnect this WhatsApp number?")) return;
         try {
             const response = await fetch("/api/whatsapp/disconnect", {
                 method: "POST",
@@ -1056,8 +1220,10 @@
             }
 
             await loadWhatsAppSessions();
+            showToast("WhatsApp number disconnected.", "success");
         } catch (error) {
             console.error("WhatsApp disconnect error:", error);
+            showToast(error.message || "Unable to disconnect WhatsApp.", "error", { sound: true });
         }
     }
 
@@ -1121,7 +1287,7 @@
         const container = document.getElementById("trainingExamples");
         const notice = document.getElementById("trainingNotice");
         if (!container) return;
-        container.innerHTML = '<p class="archive-muted">Loading examples...</p>';
+        container.innerHTML = '<div class="skeleton loading-skeleton"></div><div class="skeleton loading-skeleton"></div><div class="skeleton loading-skeleton"></div>';
         try {
             const response = await fetch(managementUrl("/api/management/training"));
             const data = await response.json();
@@ -1274,11 +1440,55 @@
             const result = await response.json();
             if (!response.ok) throw new Error(result.error || "Unable to load settings.");
             const settings = result.data;
+            activeAccountSettings = settings;
+            const ai = settings.ai;
+            const timing = settings.timing;
+            const automation = settings.automation;
+            const notifications = settings.notifications;
+            const privacy = settings.privacy;
+            const performance = settings.performance;
             document.getElementById("aiEnabledSetting").checked = settings.enabled !== false;
-            document.getElementById("aiLanguageSetting").value = settings.personality.preferredLanguage || "English";
-            document.getElementById("aiToneSetting").value = settings.personality.writingTone || "friendly";
-            document.getElementById("aiStyleSetting").value = settings.personality.conversationStyle || "concise";
-            document.getElementById("aiLengthSetting").value = settings.personality.replyLength || "medium";
+            document.getElementById("aiLanguageSetting").value = ai.language;
+            document.getElementById("aiToneSetting").value = ai.tone;
+            document.getElementById("aiStyleSetting").value = ai.style;
+            document.getElementById("aiLengthSetting").value = ai.replyLength;
+            document.getElementById("aiTemperatureSetting").value = ai.temperature;
+            document.getElementById("aiContextSetting").value = ai.contextHistoryMessages;
+            document.getElementById("aiTokensSetting").value = ai.maximumResponseTokens;
+            document.getElementById("aiGreetingSetting").checked = ai.greetingBehavior;
+            document.getElementById("aiFollowUpSetting").checked = ai.followUpBehavior;
+            document.getElementById("aiClarifySetting").checked = ai.askClarifyingQuestions;
+            document.getElementById("aiTrainingSetting").checked = ai.useApprovedTrainingExamples;
+            document.getElementById("aiMemorySetting").checked = ai.useConversationMemory;
+            document.getElementById("timingMinimumSetting").value = timing.minimumDelaySeconds;
+            document.getElementById("timingMaximumSetting").value = timing.maximumDelaySeconds;
+            document.getElementById("typingDurationSetting").value = timing.typingDurationSeconds;
+            document.getElementById("followUpDelaySetting").value = timing.followUpDelaySeconds;
+            document.getElementById("outgoingDelaySetting").value = timing.outgoingMessageDelaySeconds;
+            document.getElementById("conversationCooldownSetting").value = automation.conversationCooldownSeconds;
+            document.getElementById("randomDelaySetting").checked = timing.randomDelay;
+            document.getElementById("typingEnabledSetting").checked = timing.typingIndicator;
+            document.getElementById("autoRepliesSetting").checked = automation.autoReplies;
+            document.getElementById("privateChatsSetting").checked = automation.privateChats;
+            document.getElementById("groupChatsSetting").checked = automation.groupChats;
+            document.getElementById("ownerMessagesSetting").checked = automation.preventOwnerMessages;
+            document.getElementById("duplicateProtectionSetting").checked = automation.duplicateProtection;
+            document.getElementById("ignoredContactsSetting").value = automation.ignoredContacts.join("\n");
+            document.getElementById("ignoredGroupsSetting").value = automation.ignoredGroups.join("\n");
+            document.getElementById("allowedContactsSetting").value = automation.allowedContacts.join("\n");
+            document.getElementById("allowedGroupsSetting").value = automation.allowedGroups.join("\n");
+            document.getElementById("quietHoursEnabledSetting").checked = timing.quietHours.enabled;
+            document.getElementById("quietHoursStartSetting").value = timing.quietHours.start;
+            document.getElementById("quietHoursEndSetting").value = timing.quietHours.end;
+            document.getElementById("quietHoursTimezoneSetting").value = timing.quietHours.timezone;
+            document.getElementById("notificationsEnabledSetting").checked = notifications.enabled;
+            document.getElementById("notificationSoundSetting").checked = notifications.sound;
+            document.getElementById("disconnectedNotificationSetting").checked = notifications.disconnectedSessions;
+            document.getElementById("errorNotificationSetting").checked = notifications.errors;
+            document.getElementById("hidePreviewsSetting").checked = privacy.hideSensitiveMessagePreviews;
+            document.getElementById("autoRefreshSetting").checked = performance.automaticDashboardRefresh;
+            document.getElementById("refreshIntervalSetting").value = performance.dashboardRefreshIntervalSeconds;
+            scheduleDashboardRefresh();
             notice.textContent = "";
         } catch (error) {
             notice.textContent = error.message;
@@ -1293,16 +1503,69 @@
         button.disabled = true;
         notice.textContent = "Saving...";
         try {
+            const minDelay = Number(document.getElementById("timingMinimumSetting").value);
+            const maxDelay = Number(document.getElementById("timingMaximumSetting").value);
+            if (minDelay > maxDelay) throw new Error("Minimum reply delay cannot exceed maximum reply delay.");
+            const jidList = (id) => document.getElementById(id).value
+                .split(/\r?\n/).map((jid) => jid.trim()).filter(Boolean);
             const response = await fetch(managementUrl("/api/management/settings"), {
                 method: "PUT",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     enabled: document.getElementById("aiEnabledSetting").checked,
-                    personality: {
-                        preferredLanguage: document.getElementById("aiLanguageSetting").value.trim(),
-                        writingTone: document.getElementById("aiToneSetting").value,
-                        conversationStyle: document.getElementById("aiStyleSetting").value,
-                        replyLength: document.getElementById("aiLengthSetting").value
+                    ai: {
+                        language: document.getElementById("aiLanguageSetting").value.trim(),
+                        tone: document.getElementById("aiToneSetting").value,
+                        style: document.getElementById("aiStyleSetting").value,
+                        replyLength: document.getElementById("aiLengthSetting").value,
+                        temperature: Number(document.getElementById("aiTemperatureSetting").value),
+                        contextHistoryMessages: Number(document.getElementById("aiContextSetting").value),
+                        maximumResponseTokens: Number(document.getElementById("aiTokensSetting").value),
+                        greetingBehavior: document.getElementById("aiGreetingSetting").checked,
+                        followUpBehavior: document.getElementById("aiFollowUpSetting").checked,
+                        askClarifyingQuestions: document.getElementById("aiClarifySetting").checked,
+                        useApprovedTrainingExamples: document.getElementById("aiTrainingSetting").checked,
+                        useConversationMemory: document.getElementById("aiMemorySetting").checked
+                    },
+                    timing: {
+                        minimumDelaySeconds: minDelay,
+                        maximumDelaySeconds: maxDelay,
+                        randomDelay: document.getElementById("randomDelaySetting").checked,
+                        typingIndicator: document.getElementById("typingEnabledSetting").checked,
+                        typingDurationSeconds: Number(document.getElementById("typingDurationSetting").value),
+                        followUpDelaySeconds: Number(document.getElementById("followUpDelaySetting").value),
+                        outgoingMessageDelaySeconds: Number(document.getElementById("outgoingDelaySetting").value),
+                        quietHours: {
+                            enabled: document.getElementById("quietHoursEnabledSetting").checked,
+                            start: document.getElementById("quietHoursStartSetting").value,
+                            end: document.getElementById("quietHoursEndSetting").value,
+                            timezone: document.getElementById("quietHoursTimezoneSetting").value.trim()
+                        }
+                    },
+                    automation: {
+                        autoReplies: document.getElementById("autoRepliesSetting").checked,
+                        privateChats: document.getElementById("privateChatsSetting").checked,
+                        groupChats: document.getElementById("groupChatsSetting").checked,
+                        preventOwnerMessages: document.getElementById("ownerMessagesSetting").checked,
+                        duplicateProtection: document.getElementById("duplicateProtectionSetting").checked,
+                        conversationCooldownSeconds: Number(document.getElementById("conversationCooldownSetting").value),
+                        ignoredContacts: jidList("ignoredContactsSetting"),
+                        ignoredGroups: jidList("ignoredGroupsSetting"),
+                        allowedContacts: jidList("allowedContactsSetting"),
+                        allowedGroups: jidList("allowedGroupsSetting")
+                    },
+                    notifications: {
+                        enabled: document.getElementById("notificationsEnabledSetting").checked,
+                        sound: document.getElementById("notificationSoundSetting").checked,
+                        disconnectedSessions: document.getElementById("disconnectedNotificationSetting").checked,
+                        errors: document.getElementById("errorNotificationSetting").checked
+                    },
+                    privacy: {
+                        hideSensitiveMessagePreviews: document.getElementById("hidePreviewsSetting").checked
+                    },
+                    performance: {
+                        automaticDashboardRefresh: document.getElementById("autoRefreshSetting").checked,
+                        dashboardRefreshIntervalSeconds: Number(document.getElementById("refreshIntervalSetting").value)
                     }
                 })
             });
@@ -1310,7 +1573,7 @@
             if (!response.ok) throw new Error(result.error || "Unable to save settings.");
             notice.textContent = "Settings saved for the selected number.";
             notice.style.color = "var(--mint)";
-            await loadDashboardOverview();
+            await Promise.all([loadAccountSettings(), loadDashboardOverview()]);
         } catch (error) {
             notice.textContent = error.message;
             notice.style.color = "#f08a8a";
@@ -1334,14 +1597,29 @@
             const sessions = overview.data.accounts || [];
             const connected = sessions.filter((account) => account.connected).length;
             const archiveNumbers = archives.data || [];
-            const archived = archiveNumbers.reduce((sum, account) => sum + (Number(account.messageCount) || 0), 0);
+            const selectedArchive = archiveNumbers.find((account) => String(account.numberId) === activeNumberId);
+            const selectedSession = sessions.find((account) => String(account.numberId) === activeNumberId);
+            const archived = Number(selectedArchive?.messageCount) || 0;
             document.getElementById("dashboardMessageCount").textContent = archived.toLocaleString();
-            document.getElementById("dashboardConnections").textContent = `${connected} / ${sessions.length}`;
+            document.getElementById("dashboardConnections").textContent =
+                selectedSession ? (selectedSession.connected ? "Connected" : "Disconnected") : `${connected} connected`;
             document.getElementById("dashboardTrainingCount").textContent =
                 `${overview.data.approvedExamples} approved`;
             status.innerHTML = `<span class="status-dot ${connected ? "" : "status-dot-idle"}"></span>${overview.data.aiEnabled ? "AI enabled" : "AI paused"} · ${connected} connected`;
+            if (sessionStatusSnapshot && activeAccountSettings?.notifications?.enabled &&
+                activeAccountSettings.notifications.disconnectedSessions) {
+                for (const account of sessions) {
+                    if (sessionStatusSnapshot.get(String(account.numberId)) === true && !account.connected) {
+                        showToast(`WhatsApp number ${account.numberId} disconnected.`, "warning", { sound: true });
+                    }
+                }
+            }
+            sessionStatusSnapshot = new Map(sessions.map((account) => [String(account.numberId), Boolean(account.connected)]));
         } catch (error) {
-            if (status) status.textContent = error.message;
+            if (status) status.textContent = "Status unavailable";
+            if (activeAccountSettings?.notifications?.enabled && activeAccountSettings.notifications.errors) {
+                showToast(error.message || "Unable to load dashboard statistics.", "error", { sound: true });
+            }
         }
     }
 
@@ -1462,7 +1740,7 @@
         const container = document.getElementById("archiveMessages");
         const loadMoreButton = document.getElementById("archiveLoadMore");
         if (reset) {
-            container.innerHTML = '<p class="archive-muted">Loading messages...</p>';
+            container.innerHTML = '<div class="skeleton loading-skeleton"></div><div class="skeleton loading-skeleton"></div><div class="skeleton loading-skeleton"></div>';
             archivePage = 1;
         } else {
             loadMoreButton.disabled = true;
@@ -1520,7 +1798,10 @@
             : Number(message.timestamp);
         const date = Number.isFinite(timestamp) ? new Date(timestamp).toLocaleString() : "Unknown time";
         const sender = message.fromMe ? "Me" : (message.sender || "Unknown sender");
-        const text = message.text || (message.mediaInfo && message.mediaInfo.caption) || "";
+        const hiddenPreview = Boolean(activeAccountSettings?.privacy?.hideSensitiveMessagePreviews);
+        const text = hiddenPreview
+            ? "[Message preview hidden in Settings]"
+            : (message.text || (message.mediaInfo && message.mediaInfo.caption) || "");
         const media = message.mediaType || (message.mediaInfo && message.mediaInfo.type);
         const tags = [
             message.chat ? "Chat: " + message.chat : "",

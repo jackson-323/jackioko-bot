@@ -30,8 +30,15 @@ examples by lexical relevance and adds up to four matching pairs to that
 request's prompt. This is retrieval-based prompt enrichment; it does not
 fine-tune Cohere's underlying model. The AI settings page can enable or disable
 automatic AI replies and configure language, tone, style, and reply length for
-the selected number. Training examples and AI settings are stored in ignored
-runtime files under `database/`.
+the selected number. The Settings control centre also configures per-number
+reply delays, typing indicators, follow-up pacing, quiet hours, private/group
+eligibility, allow/ignore lists, duplicate protection, and conversation cooldowns.
+These controls are enforced by the incoming-message reply pipeline; manual
+messages and message archiving are not delayed. The default reply delay remains
+randomized between 45 and 65 seconds. Settings also include dashboard refresh,
+notification, preview privacy, and additional Cohere response controls.
+Training examples and AI settings are stored in ignored runtime files under
+`database/`.
 
 ## Installation
 

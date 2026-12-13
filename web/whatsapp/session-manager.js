@@ -763,7 +763,10 @@ class WhatsAppSessionManager {
                 );
 
                 try {
-                    await this.createSession(userId, numberId, { isAutoRestore: true });
+                    await this.createSession(userId, numberId, {
+                        isAutoRestore: true,
+                        lastConnectedAt: data.lastConnectedAt?.toDate?.() || data.lastConnectedAt || null
+                    });
                 } catch (sessionError) {
                     logError(
                         `Failed to auto-restore session ${userId}/${numberId}`,
@@ -813,7 +816,9 @@ class WhatsAppSessionManager {
                 status: 'disconnected',
                 connected: false,
                 number: null,
-                qr: null
+                qr: null,
+                lastConnectedAt: null,
+                reconnecting: false
             };
         }
 
@@ -823,7 +828,9 @@ class WhatsAppSessionManager {
             status: session.status,
             connected: session.status === 'connected',
             number: session.number || null,
-            qr: session.qr || null
+            qr: session.qr || null,
+            lastConnectedAt: session.lastConnectedAt || null,
+            reconnecting: ['connecting', 'waiting', 'qr'].includes(session.status)
         };
     }
 
@@ -835,7 +842,9 @@ class WhatsAppSessionManager {
             status: session.status,
             connected: session.status === 'connected',
             number: session.number || null,
-            qr: session.qr || null
+            qr: session.qr || null,
+            lastConnectedAt: session.lastConnectedAt || null,
+            reconnecting: ['connecting', 'waiting', 'qr'].includes(session.status)
         }));
     }
 
@@ -1236,6 +1245,7 @@ class WhatsAppSessionManager {
             session.registered = true;
             session.qr = null;
             session.hadSuccessfulConnection = true;
+            session.lastConnectedAt = new Date();
 
             session.number =
                 sock.user?.id
@@ -1355,7 +1365,10 @@ class WhatsAppSessionManager {
         });
     }
 
-    async createSession(userId, numberId = 'default', { isAutoRestore = false } = {}) {
+    async createSession(userId, numberId = 'default', {
+        isAutoRestore = false,
+        lastConnectedAt = null
+    } = {}) {
         userId = String(userId);
         numberId = String(numberId);
 
@@ -1421,6 +1434,7 @@ class WhatsAppSessionManager {
                 registered: Boolean(isAutoRestore),
                 stopping: false,
                 hadSuccessfulConnection: false,
+                lastConnectedAt: lastConnectedAt ? new Date(lastConnectedAt) : null,
 
                 number: null,
                 qr: null,
