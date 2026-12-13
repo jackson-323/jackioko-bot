@@ -1,5 +1,6 @@
 const path = require('path');
 const fs = require('fs-extra');
+const crypto = require('crypto');
 const QRCode = require('qrcode');
 
 const {
@@ -38,6 +39,7 @@ class WhatsAppSessionManager {
         this.sessions = new Map(); // userId -> Map(numberId -> session)
         this.commandState = null;
         this.creatingSessions = new Set();
+        this.manualSendRequests = new Map();
 
         this.sessionsDir = path.join(
             process.cwd(),
@@ -806,6 +808,156 @@ class WhatsAppSessionManager {
         );
     }
 
+    async sendManualMessage(userId, numberId, { chat, text, idempotencyKey, quotedMessage }) {
+        userId = String(userId);
+        numberId = String(numberId);
+        if (typeof chat !== 'string' || !/^[A-Za-z0-9._:-]{3,128}@(s\.whatsapp\.net|lid|g\.us)$/.test(chat)) {
+            const error = new Error('A valid WhatsApp conversation is required.');
+            error.statusCode = 400;
+            throw error;
+        }
+        if (typeof text !== 'string' || !text.trim() || text.length > 4000) {
+            const error = new Error('Message must contain 1 to 4000 characters.');
+            error.statusCode = 400;
+            throw error;
+        }
+        if (typeof idempotencyKey !== 'string' ||
+            !/^[A-Za-z0-9._:-]{8,128}$/.test(idempotencyKey)) {
+            const error = new Error('A valid send request ID is required.');
+            error.statusCode = 400;
+            throw error;
+        }
+
+        const requestKey = JSON.stringify([userId, numberId, idempotencyKey]);
+        const signature = crypto.createHash('sha256')
+            .update(JSON.stringify([chat, text]))
+            .digest('hex');
+        const previous = this.manualSendRequests.get(requestKey);
+        if (previous) {
+            if (previous.signature !== signature) {
+                const error = new Error('Send request ID was already used with different message data.');
+                error.statusCode = 409;
+                throw error;
+            }
+            return previous.promise;
+        }
+
+        const operation = (async () => {
+            const session = this.getSession(userId, numberId);
+            const socket = session?.socket;
+            const connected = session?.status === 'connected' &&
+                socket?.user?.id &&
+                (socket.ws?.readyState === 1 || socket.ws?.isOpen === true);
+            if (!connected || session.stopping) {
+                const error = new Error('The selected WhatsApp number is disconnected.');
+                error.statusCode = 503;
+                throw error;
+            }
+
+            const fingerprint = crypto.createHash('sha256')
+                .update(`${chat}\u0000${text}`)
+                .digest('hex');
+            const now = Date.now();
+            for (const [key, expiresAt] of session.manualOutgoingFingerprints || []) {
+                if (expiresAt <= now) session.manualOutgoingFingerprints.delete(key);
+            }
+            for (const [id, record] of session.manualOutgoingIds || []) {
+                if (record.expiresAt <= now) session.manualOutgoingIds.delete(id);
+            }
+            if (!session.manualOutgoingFingerprints) session.manualOutgoingFingerprints = new Map();
+            if (!session.manualOutgoingIds) session.manualOutgoingIds = new Map();
+            session.manualOutgoingFingerprints.set(fingerprint, now + 30000);
+            let sent;
+            try {
+                sent = await socket.sendMessage(
+                    chat,
+                    { text },
+                    quotedMessage ? { quoted: quotedMessage } : undefined
+                );
+            } catch (cause) {
+                session.manualOutgoingFingerprints.delete(fingerprint);
+                const error = new Error('WhatsApp could not send this message.');
+                error.statusCode = 502;
+                error.cause = cause;
+                throw error;
+            }
+            const messageId = sent?.key?.id;
+            if (typeof messageId !== 'string' || !messageId) {
+                const error = new Error('WhatsApp returned no message ID; delivery could not be confirmed.');
+                error.statusCode = 502;
+                throw error;
+            }
+            session.manualOutgoingIds.set(messageId, {
+                fingerprint,
+                expiresAt: Date.now() + 30000
+            });
+
+            const raw = {
+                ...(sent || {}),
+                key: {
+                    ...(sent?.key || {}),
+                    remoteJid: chat,
+                    id: messageId,
+                    fromMe: true
+                },
+                message: sent?.message || { conversation: text },
+                messageTimestamp: sent?.messageTimestamp || Math.floor(Date.now() / 1000)
+            };
+            let archived = false;
+            const serialized = serializeMessage(socket, raw);
+            if (serialized && session.memory?.observe) {
+                serialized.userId = userId;
+                serialized.numberId = numberId;
+                try {
+                    await session.memory.observe(socket, serialized);
+                    const persistedMessages = await session.memory.storage?.getUserMessages(
+                        serialized.sender,
+                        10000
+                    );
+                    archived = Array.isArray(persistedMessages) &&
+                        persistedMessages.some((message) => message.id === messageId);
+                } catch (error) {
+                    logError('WhatsApp sent a message but archive confirmation failed', error);
+                }
+            } else {
+                logError(
+                    'WhatsApp sent a message but no archive observer or serialized record is available'
+                );
+            }
+            return {
+                status: 'sent',
+                messageId,
+                chat,
+                text,
+                sentAt: Date.now(),
+                archived,
+                warning: archived ? null : 'WhatsApp sent the message; its archive record is not confirmed yet.'
+            };
+        })();
+        this.manualSendRequests.set(requestKey, { signature, promise: operation });
+        while (this.manualSendRequests.size > 2000) {
+            this.manualSendRequests.delete(this.manualSendRequests.keys().next().value);
+        }
+        return operation;
+    }
+
+    async sendAutomaticReply(userId, numberId, { chat, text, sourceMessageId, quotedMessage }) {
+        if (typeof sourceMessageId !== 'string' || !sourceMessageId) {
+            const error = new Error('An incoming message ID is required for an automatic reply.');
+            error.statusCode = 400;
+            throw error;
+        }
+        const idempotencyKey = `auto-${crypto.createHash('sha256')
+            .update(JSON.stringify([String(numberId), chat, sourceMessageId]))
+            .digest('hex')}`;
+        return this.sendManualMessage(userId, numberId, {
+            chat,
+            text,
+            idempotencyKey,
+            quotedMessage
+        });
+    }
+
     getSessionStatus(userId, numberId = 'default') {
         const session = this.getSession(userId, numberId);
 
@@ -1123,6 +1275,10 @@ class WhatsAppSessionManager {
 
                     await session.memory.observe(sock, message);
 
+                    if (message.fromMe && this.isManualComposerEcho(session, message)) {
+                        continue;
+                    }
+
                     if (
                         session.socket !== sock ||
                         session.stopping
@@ -1168,9 +1324,22 @@ class WhatsAppSessionManager {
                         `userId=${userId} numberId=${numberId}`
                     );
 
+                    let replySegment = 0;
                     void cohere.replyToIncoming(sock, message, {
                         scope: cohereScope,
-                        isCurrent: () => session.socket === sock && !session.stopping
+                        isCurrent: () => session.socket === sock && !session.stopping,
+                        sendMessage: (chat, content, options) => this.sendAutomaticReply(
+                            userId,
+                            numberId,
+                            {
+                                chat,
+                                text: content.text,
+                                sourceMessageId: message.id
+                                    ? `${message.id}:${replySegment++}`
+                                    : '',
+                                quotedMessage: options && options.quoted
+                            }
+                        )
                     });
                 } catch (error) {
                     logError(
@@ -1185,6 +1354,28 @@ class WhatsAppSessionManager {
         this.queueDirtyFile(session, 'creds.json', 'write');
 
         return session;
+    }
+
+    isManualComposerEcho(session, message) {
+        const now = Date.now();
+        for (const [key, expiresAt] of session.manualOutgoingFingerprints || []) {
+            if (expiresAt <= now) session.manualOutgoingFingerprints.delete(key);
+        }
+        for (const [id, record] of session.manualOutgoingIds || []) {
+            if (record.expiresAt <= now) session.manualOutgoingIds.delete(id);
+        }
+        const byId = session.manualOutgoingIds?.get(message.id);
+        if (byId) {
+            session.manualOutgoingIds.delete(message.id);
+            session.manualOutgoingFingerprints.delete(byId.fingerprint);
+            return true;
+        }
+        const fingerprint = crypto.createHash('sha256')
+            .update(`${message.chat}\u0000${message.text || ''}`)
+            .digest('hex');
+        if (!session.manualOutgoingFingerprints?.has(fingerprint)) return false;
+        session.manualOutgoingFingerprints.delete(fingerprint);
+        return true;
     }
 
     async handleConnectionUpdate(
@@ -1435,6 +1626,8 @@ class WhatsAppSessionManager {
                 stopping: false,
                 hadSuccessfulConnection: false,
                 lastConnectedAt: lastConnectedAt ? new Date(lastConnectedAt) : null,
+                manualOutgoingFingerprints: new Map(),
+                manualOutgoingIds: new Map(),
 
                 number: null,
                 qr: null,
@@ -1619,3 +1812,4 @@ class WhatsAppSessionManager {
 }
 
 module.exports = new WhatsAppSessionManager();
+module.exports.WhatsAppSessionManager = WhatsAppSessionManager;

@@ -141,6 +141,11 @@
                 <span class="nav-text">AI Training</span>
             </a>
 
+            <a href="#" class="nav-item" data-view="composer" onclick="navigatePortalView('composer', event)">
+                <span class="nav-icon">✉</span>
+                <span class="nav-text">Message Composer</span>
+            </a>
+
             <a href="#" class="nav-item" data-view="archive" onclick="navigatePortalView('archive', event)">
                 <span class="nav-icon">🗄️</span>
                 <span class="nav-text">Archive</span>
@@ -355,6 +360,114 @@
                         <button class="btn btn-secondary" type="button" onclick="loadTrainingExamples()">Refresh</button>
                     </div>
                     <div id="trainingExamples" class="archive-messages"></div>
+                </div>
+            </div>
+        </section>
+
+        <section id="messageComposerView" class="portal-view composer-view" data-view-panel="composer" style="display:none;">
+            <div class="archive-heading">
+                <div>
+                    <p class="archive-eyebrow">MESSAGE CONTROL CENTRE</p>
+                    <h2>Message Composer</h2>
+                    <p class="archive-subtitle">Review conversations, write drafts with AI, and control the next automatic reply.</p>
+                </div>
+                <span id="composerConnectionBadge" class="connection-badge is-disconnected">Select a WhatsApp account</span>
+            </div>
+            <div id="composerNotice" class="archive-notice" role="status"></div>
+            <div class="composer-layout">
+                <aside class="composer-conversation-panel">
+                    <div class="composer-list-heading">
+                        <h3>Conversations</h3>
+                        <button class="btn btn-quiet" type="button" onclick="loadComposerConversations()">Refresh</button>
+                    </div>
+                    <label class="sr-only" for="composerConversationSearch">Search conversations</label>
+                    <input id="composerConversationSearch" type="search" placeholder="Search name, number, or messages">
+                    <div id="composerConversationList" class="composer-conversation-list">
+                        <p class="archive-muted">Choose an account to load conversations.</p>
+                    </div>
+                </aside>
+                <div class="composer-workspace">
+                    <header class="composer-chat-heading">
+                        <div>
+                            <p class="archive-eyebrow">SELECTED CONVERSATION</p>
+                            <h3 id="composerContactName">Choose a conversation</h3>
+                            <small id="composerContactAddress" class="archive-muted"></small>
+                        </div>
+                        <div class="composer-chat-actions">
+                            <span id="composerOverrideIndicator" class="override-indicator" hidden></span>
+                            <button id="composerPauseButton" class="btn btn-secondary" type="button" onclick="toggleConversationPause()" disabled>Pause automatic replies</button>
+                        </div>
+                    </header>
+                    <div id="composerMessages" class="composer-messages" aria-live="polite">
+                        <p class="archive-empty">Select a conversation to view recent messages.</p>
+                    </div>
+                    <section class="composer-override-panel">
+                        <div class="composer-panel-heading">
+                            <div>
+                                <h4>Override next reply</h4>
+                                <p class="archive-subtitle">One-time and limited to this account and conversation.</p>
+                            </div>
+                        </div>
+                        <div id="composerOverrideStatus" class="composer-override-status">
+                            <p class="archive-muted">No override selected.</p>
+                        </div>
+                        <div class="composer-override-form">
+                            <div class="settings-field-grid">
+                                <label>Override type
+                                    <select id="composerOverrideType" onchange="updateOverrideForm()">
+                                        <option value="exact">Exact message</option>
+                                        <option value="instruction">AI instructions</option>
+                                    </select>
+                                </label>
+                                <label>Expires after (minutes)
+                                    <input id="composerOverrideExpiry" type="number" min="1" max="43200" step="1" value="1440">
+                                </label>
+                            </div>
+                            <label id="composerOverrideContentLabel">Exact message to send
+                                <textarea id="composerOverrideContent" rows="3" maxlength="4000" placeholder="This exact text will be sent as the next reply."></textarea>
+                            </label>
+                            <label class="settings-toggle composer-approval-toggle">
+                                <input id="composerOverrideApproval" type="checkbox">
+                                Review and approve AI response before it is sent
+                            </label>
+                            <div class="composer-inline-actions">
+                                <button id="composerSaveOverrideButton" class="btn" type="button" onclick="saveConversationOverride()">Save override</button>
+                                <button id="composerCancelEditButton" class="btn btn-quiet" type="button" onclick="cancelOverrideEdit()" hidden>Stop editing</button>
+                            </div>
+                        </div>
+                    </section>
+                    <section class="composer-editor-panel">
+                        <div class="composer-panel-heading">
+                            <div>
+                                <h4>Write a message</h4>
+                                <p class="archive-subtitle">AI output is only a draft. Review it and press Send yourself.</p>
+                            </div>
+                            <span id="composerCharacterCount" class="composer-character-count">0 / 4000</span>
+                        </div>
+                        <textarea id="composerMessageInput" rows="5" maxlength="4000" placeholder="Write your WhatsApp message here. Emoji are supported." disabled></textarea>
+                        <div class="composer-preview">
+                            <span>Preview</span>
+                            <p id="composerMessagePreview">Your message preview appears here.</p>
+                        </div>
+                        <label for="composerAiInstructions">AI instructions</label>
+                        <textarea id="composerAiInstructions" rows="2" maxlength="2000" placeholder="e.g. Tell her I missed her but make it playful." disabled></textarea>
+                        <div class="composer-ai-actions">
+                            <button class="btn btn-secondary" type="button" data-composer-transform="rewrite">AI Assist / Rewrite</button>
+                            <button class="btn btn-quiet" type="button" data-composer-transform="shorter">Shorter</button>
+                            <button class="btn btn-quiet" type="button" data-composer-transform="longer">Longer</button>
+                            <button class="btn btn-quiet" type="button" data-composer-transform="playful">Playful</button>
+                            <button class="btn btn-quiet" type="button" data-composer-transform="romantic">Romantic</button>
+                            <button class="btn btn-quiet" type="button" data-composer-transform="professional">Professional</button>
+                            <button class="btn btn-quiet" type="button" data-composer-transform="natural">More natural</button>
+                        </div>
+                        <div class="composer-send-row">
+                            <p id="composerSendStatus" class="composer-send-status" role="status">Ready</p>
+                            <div>
+                                <button class="btn btn-quiet" type="button" onclick="clearComposer()">Clear</button>
+                                <button id="composerSendButton" class="btn" type="button" onclick="sendComposerMessage()" disabled>Send message</button>
+                            </div>
+                        </div>
+                    </section>
                 </div>
             </div>
         </section>
@@ -852,6 +965,15 @@
     let sessionStatusSnapshot = null;
     let whatsappRefreshTimer = null;
     let dashboardRefreshTimer = null;
+    let whatsappSessionCache = [];
+    let composerCurrentChat = null;
+    let composerOverrides = [];
+    let composerEditingOverrideId = null;
+    let composerSendInProgress = false;
+    let composerDraftInProgress = false;
+    let composerSearchTimer = null;
+    let composerRefreshTimer = null;
+    let composerRequestToken = 0;
 
     function updateActiveAccountOptions(sessions) {
         const select = document.getElementById("activeAccountSelect");
@@ -880,8 +1002,20 @@
     }
 
     async function changeActiveAccount(numberId) {
+        const draft = document.getElementById("composerMessageInput").value;
+        if (composerCurrentChat && draft && !window.confirm("Discard the current composer draft and switch accounts?")) {
+            document.getElementById("activeAccountSelect").value = activeNumberId;
+            return;
+        }
         activeNumberId = numberId || "default";
-        await Promise.all([loadDashboardOverview(), loadAccountSettings(), loadTrainingExamples()]);
+        composerCurrentChat = null;
+        clearComposer();
+        await Promise.all([
+            loadDashboardOverview(),
+            loadAccountSettings(),
+            loadTrainingExamples(),
+            loadComposerConversations()
+        ]);
     }
 
     function startWhatsAppSessionRefresh() {
@@ -909,6 +1043,10 @@
         if (dashboardRefreshTimer) {
             clearInterval(dashboardRefreshTimer);
             dashboardRefreshTimer = null;
+        }
+        if (composerRefreshTimer) {
+            clearInterval(composerRefreshTimer);
+            composerRefreshTimer = null;
         }
     }
 
@@ -946,9 +1084,12 @@
             }
 
             const sessions = data.sessions || [];
+            whatsappSessionCache = sessions;
             renderWhatsAppSessions(sessions);
             updateActiveAccountOptions(sessions);
             detectSessionTransitions(sessions);
+            updateComposerConnectionState();
+            return sessions;
         } catch (error) {
             console.error("WhatsApp sessions error:", error);
             container.innerHTML =
@@ -956,6 +1097,7 @@
             if (activeAccountSettings?.notifications?.enabled && activeAccountSettings.notifications.errors) {
                 showToast("Unable to refresh WhatsApp session status.", "error", { sound: true });
             }
+            return null;
         }
     }
 
@@ -1060,6 +1202,431 @@
                 oscillator.stop(context.currentTime + 0.12);
                 oscillator.onended = () => context.close();
             } catch (_) {}
+        }
+    }
+
+    async function composerRequest(route, options = {}) {
+        const response = await fetch(managementUrl(route), options);
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Message composer request failed.");
+        return result.data;
+    }
+
+    function updateComposerConnectionState() {
+        const badge = document.getElementById("composerConnectionBadge");
+        const connected = whatsappSessionCache.some((session) =>
+            String(session.numberId) === activeNumberId && session.connected
+        );
+        badge.textContent = connected ? "WhatsApp connected" : "WhatsApp disconnected";
+        badge.classList.toggle("is-connected", connected);
+        badge.classList.toggle("is-disconnected", !connected);
+        document.getElementById("composerSendButton").disabled =
+            !connected || !composerCurrentChat || composerSendInProgress;
+        const hasConversation = Boolean(composerCurrentChat);
+        document.getElementById("composerMessageInput").disabled = !hasConversation;
+        document.getElementById("composerAiInstructions").disabled = !hasConversation;
+        document.querySelectorAll("[data-composer-transform]").forEach((button) => {
+            button.disabled = !hasConversation || composerDraftInProgress;
+        });
+        document.getElementById("composerPauseButton").disabled = !hasConversation;
+        return connected;
+    }
+
+    async function loadComposerConversations(silent = false) {
+        const list = document.getElementById("composerConversationList");
+        if (!list) return;
+        const token = ++composerRequestToken;
+        if (activeNumberId === "default" && !whatsappSessionCache.some((session) => String(session.numberId) === "default")) {
+            list.innerHTML = '<p class="archive-empty">Select a connected WhatsApp number to load its conversations.</p>';
+            composerCurrentChat = null;
+            updateComposerConnectionState();
+            return;
+        }
+        if (!silent) list.innerHTML = '<div class="skeleton loading-skeleton"></div><div class="skeleton loading-skeleton"></div>';
+        try {
+            const search = document.getElementById("composerConversationSearch").value.trim();
+            const data = await composerRequest(
+                "/api/management/conversations?search=" + encodeURIComponent(search)
+            );
+            if (token !== composerRequestToken) return;
+            const conversations = data.conversations || [];
+            if (!conversations.length) {
+                list.innerHTML = '<p class="archive-empty">No conversations found for this number.</p>';
+                composerCurrentChat = null;
+                document.getElementById("composerMessages").innerHTML =
+                    '<p class="archive-empty">Select a conversation to view recent messages.</p>';
+                updateComposerConnectionState();
+                return;
+            }
+            list.innerHTML = conversations.map((item) => `
+                <button class="composer-conversation-item ${item.chat === composerCurrentChat ? "active" : ""}" type="button" data-composer-chat="${escapeWhatsAppHtml(item.chat)}" onclick="selectComposerConversation('${encodeURIComponent(item.chat)}')">
+                    <span class="composer-conversation-avatar">${item.kind === "group" ? "G" : escapeWhatsAppHtml((item.displayName || "?").slice(0, 1).toUpperCase())}</span>
+                    <span class="composer-conversation-copy">
+                        <strong>${escapeWhatsAppHtml(item.displayName)}</strong>
+                        <small>${escapeWhatsAppHtml(item.lastMessage || item.chat)}</small>
+                    </span>
+                    <span class="composer-conversation-kind">${item.kind === "group" ? "Group" : "Private"}</span>
+                </button>
+            `).join("");
+            if (!conversations.some((item) => item.chat === composerCurrentChat)) {
+                composerCurrentChat = null;
+                selectComposerConversation(conversations[0].chat);
+            } else if (!silent) {
+                await loadComposerConversation();
+            }
+            updateComposerConnectionState();
+        } catch (error) {
+            list.innerHTML = `<p class="archive-empty">${escapeWhatsAppHtml(error.message || "Unable to load conversations.")}</p>`;
+            if (!silent) showToast(error.message || "Unable to load conversations.", "error", { sound: true });
+            updateComposerConnectionState();
+        }
+    }
+
+    function selectComposerConversation(encodedChat) {
+        const nextChat = decodeURIComponent(encodedChat);
+        const draft = document.getElementById("composerMessageInput").value;
+        if (composerCurrentChat && composerCurrentChat !== nextChat && draft &&
+            !window.confirm("Discard the current composer draft and open another conversation?")) return;
+        const changedConversation = composerCurrentChat !== nextChat;
+        composerCurrentChat = nextChat;
+        if (changedConversation) clearComposer();
+        composerEditingOverrideId = null;
+        document.getElementById("composerOverrideContent").value = "";
+        document.getElementById("composerOverrideApproval").checked = false;
+        document.getElementById("composerOverrideExpiry").value = "1440";
+        document.getElementById("composerSaveOverrideButton").textContent = "Save override";
+        document.getElementById("composerCancelEditButton").hidden = true;
+        document.querySelectorAll(".composer-conversation-item").forEach((item) => {
+            item.classList.toggle("active", item.dataset.composerChat === composerCurrentChat);
+        });
+        updateOverrideForm();
+        updateComposerConnectionState();
+        loadComposerConversation();
+    }
+
+    async function loadComposerConversation(silent = false) {
+        if (!composerCurrentChat) return;
+        const chat = composerCurrentChat;
+        const token = composerRequestToken;
+        if (!silent) {
+            document.getElementById("composerMessages").innerHTML =
+                '<div class="skeleton loading-skeleton"></div><div class="skeleton loading-skeleton"></div>';
+        }
+        try {
+            const path = "/api/management/conversations/" + encodeURIComponent(chat) + "/messages";
+            const [conversation, overrides, automation] = await Promise.all([
+                composerRequest(path),
+                composerRequest("/api/management/overrides?chat=" + encodeURIComponent(chat)),
+                composerRequest("/api/management/conversations/" + encodeURIComponent(chat) + "/automation")
+            ]);
+            if (chat !== composerCurrentChat || token !== composerRequestToken) return;
+            document.getElementById("composerContactName").textContent = conversation.displayName;
+            document.getElementById("composerContactAddress").textContent = chat;
+            renderComposerMessages(conversation.messages || []);
+            composerOverrides = overrides || [];
+            renderComposerOverrides();
+            const pauseButton = document.getElementById("composerPauseButton");
+            pauseButton.textContent = automation.paused ? "Resume automatic replies" : "Pause automatic replies";
+            pauseButton.classList.toggle("btn-danger", automation.paused);
+            pauseButton.classList.toggle("btn-secondary", !automation.paused);
+            updateComposerConnectionState();
+        } catch (error) {
+            if (!silent) {
+                document.getElementById("composerMessages").innerHTML =
+                    `<p class="archive-empty">${escapeWhatsAppHtml(error.message || "Unable to load this conversation.")}</p>`;
+            }
+        }
+    }
+
+    function renderComposerMessages(messages) {
+        const panel = document.getElementById("composerMessages");
+        if (!messages.length) {
+            panel.innerHTML = '<p class="archive-empty">No archived messages in this conversation yet.</p>';
+            return;
+        }
+        panel.innerHTML = messages.map((message) => {
+            const sender = message.fromMe ? "You" :
+                (message.senderName || message.sender || "Contact");
+            const text = message.text || `[${message.messageType || "Message"}]`;
+            const date = message.timestamp ? new Date(Number(message.timestamp)).toLocaleString() : "Time unavailable";
+            return `
+                <article class="composer-message ${message.fromMe ? "from-me" : "from-contact"}">
+                    <div class="composer-message-meta"><strong>${escapeWhatsAppHtml(sender)}</strong><time>${escapeWhatsAppHtml(date)}</time></div>
+                    <p>${escapeWhatsAppHtml(text)}</p>
+                </article>
+            `;
+        }).join("");
+        panel.scrollTop = panel.scrollHeight;
+    }
+
+    function renderComposerOverrides() {
+        const panel = document.getElementById("composerOverrideStatus");
+        const pending = composerOverrides.find((item) => item.status === "pending");
+        const indicator = document.getElementById("composerOverrideIndicator");
+        indicator.hidden = !pending;
+        indicator.textContent = pending
+            ? pending.deliveryInProgress ? "Override sending" :
+                pending.awaitingApproval ? "AI draft needs approval" : "Override waiting"
+            : "";
+        if (!composerOverrides.length) {
+            panel.innerHTML = '<p class="archive-muted">No override history for this conversation.</p>';
+            return;
+        }
+        panel.innerHTML = composerOverrides.slice(0, 5).map((item) => `
+            <article class="composer-override-record ${item.status === "pending" ? "is-pending" : ""}">
+                <div class="composer-message-meta">
+                    <strong>${escapeWhatsAppHtml(item.status === "pending" && item.deliveryInProgress ? "Sending · confirming result" : item.status === "pending" && item.awaitingApproval ? "Pending · review required" : item.status)}</strong>
+                    <small>${escapeWhatsAppHtml(item.type === "exact" ? "Exact message" : "AI instructions")}</small>
+                </div>
+                <p>${escapeWhatsAppHtml(item.approvalDraft || item.content)}</p>
+                <small>Expires ${escapeWhatsAppHtml(new Date(item.expiresAt).toLocaleString())}</small>
+                ${item.status === "pending" && !item.deliveryInProgress ? `
+                    <div class="composer-inline-actions">
+                        ${item.awaitingApproval ? `<button class="btn" type="button" data-override-action="approve" data-override-id="${escapeWhatsAppHtml(item.id)}">Approve & send</button>` : ""}
+                        <button class="btn btn-quiet" type="button" data-override-action="edit" data-override-id="${escapeWhatsAppHtml(item.id)}">Edit</button>
+                        <button class="btn btn-quiet" type="button" data-override-action="cancel" data-override-id="${escapeWhatsAppHtml(item.id)}">Cancel</button>
+                    </div>
+                ` : ""}
+            </article>
+        `).join("");
+    }
+
+    function updateOverrideForm() {
+        const exact = document.getElementById("composerOverrideType").value === "exact";
+        document.getElementById("composerOverrideApproval").disabled = exact;
+        document.getElementById("composerOverrideContentLabel").firstChild.textContent =
+            exact ? "Exact message to send" : "Instructions for the AI";
+        document.getElementById("composerOverrideContent").maxLength = exact ? 4000 : 2000;
+        document.getElementById("composerOverrideContent").placeholder = exact
+            ? "This exact text will be sent as the next reply."
+            : "Describe how the AI should respond to the next eligible message.";
+    }
+
+    async function saveConversationOverride() {
+        if (!composerCurrentChat) return;
+        const type = document.getElementById("composerOverrideType").value;
+        const content = document.getElementById("composerOverrideContent").value;
+        const payload = {
+            numberId: activeNumberId,
+            type,
+            content,
+            expiresInMinutes: Number(document.getElementById("composerOverrideExpiry").value),
+            approvalRequired: type === "instruction" && document.getElementById("composerOverrideApproval").checked
+        };
+        try {
+            const editing = Boolean(composerEditingOverrideId);
+            await composerRequest(
+                editing
+                    ? "/api/management/overrides/" + encodeURIComponent(composerEditingOverrideId)
+                    : "/api/management/overrides",
+                {
+                    method: editing ? "PATCH" : "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(payload)
+                }
+            );
+            composerEditingOverrideId = null;
+            document.getElementById("composerOverrideContent").value = "";
+            document.getElementById("composerOverrideApproval").checked = false;
+            document.getElementById("composerSaveOverrideButton").textContent = "Save override";
+            document.getElementById("composerCancelEditButton").hidden = true;
+            showToast("Next-reply override saved.", "success");
+            await loadComposerConversation(true);
+        } catch (error) {
+            showToast(error.message || "Unable to save override.", "error", { sound: true });
+        }
+    }
+
+    function editComposerOverride(id) {
+        const item = composerOverrides.find((override) => override.id === id);
+        if (!item || item.status !== "pending") return;
+        composerEditingOverrideId = item.id;
+        document.getElementById("composerOverrideType").value = item.type;
+        document.getElementById("composerOverrideContent").value = item.content;
+        document.getElementById("composerOverrideExpiry").value =
+            Math.max(1, Math.ceil((item.expiresAt - Date.now()) / 60000));
+        document.getElementById("composerOverrideApproval").checked = item.approvalRequired;
+        document.getElementById("composerSaveOverrideButton").textContent = "Update override";
+        document.getElementById("composerCancelEditButton").hidden = false;
+        updateOverrideForm();
+    }
+
+    function cancelOverrideEdit() {
+        composerEditingOverrideId = null;
+        document.getElementById("composerOverrideContent").value = "";
+        document.getElementById("composerOverrideApproval").checked = false;
+        document.getElementById("composerSaveOverrideButton").textContent = "Save override";
+        document.getElementById("composerCancelEditButton").hidden = true;
+        updateOverrideForm();
+    }
+
+    async function handleComposerOverrideAction(event) {
+        const button = event.target.closest("[data-override-action]");
+        if (!button) return;
+        const id = button.dataset.overrideId;
+        const action = button.dataset.overrideAction;
+        try {
+            if (action === "edit") {
+                editComposerOverride(id);
+                return;
+            }
+            if (action === "cancel") {
+                if (!window.confirm("Cancel this pending reply override?")) return;
+                await composerRequest("/api/management/overrides/" + encodeURIComponent(id), { method: "DELETE" });
+                showToast("Pending override cancelled.", "success");
+            } else if (action === "approve") {
+                if (!window.confirm("Send this reviewed AI response to the selected conversation?")) return;
+                button.disabled = true;
+                const idempotencyKey = window.crypto?.randomUUID
+                    ? window.crypto.randomUUID()
+                    : `approval-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+                await composerRequest("/api/management/overrides/" + encodeURIComponent(id) + "/approve", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ numberId: activeNumberId, idempotencyKey })
+                });
+                showToast("Reviewed response sent.", "success");
+            }
+            await Promise.all([loadComposerConversation(true), loadComposerConversations(true)]);
+        } catch (error) {
+            showToast(error.message || "Unable to update reply override.", "error", { sound: true });
+            await loadComposerConversation(true);
+        }
+    }
+
+    async function toggleConversationPause() {
+        if (!composerCurrentChat) return;
+        const button = document.getElementById("composerPauseButton");
+        try {
+            const path = "/api/management/conversations/" + encodeURIComponent(composerCurrentChat) + "/automation";
+            const current = button.textContent.startsWith("Resume");
+            const result = await composerRequest(path, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ numberId: activeNumberId, paused: !current })
+            });
+            button.textContent = result.paused ? "Resume automatic replies" : "Pause automatic replies";
+            button.classList.toggle("btn-danger", result.paused);
+            button.classList.toggle("btn-secondary", !result.paused);
+            showToast(result.paused ? "Automatic replies paused for this conversation." : "Automatic replies resumed.", "success");
+        } catch (error) {
+            showToast(error.message || "Unable to update conversation automation.", "error");
+        }
+    }
+
+    function updateComposerPreview() {
+        const text = document.getElementById("composerMessageInput").value;
+        document.getElementById("composerCharacterCount").textContent = `${text.length} / 4000`;
+        document.getElementById("composerMessagePreview").textContent = text || "Your message preview appears here.";
+        updateComposerConnectionState();
+    }
+
+    function clearComposer() {
+        document.getElementById("composerMessageInput").value = "";
+        document.getElementById("composerAiInstructions").value = "";
+        document.getElementById("composerSendStatus").textContent = "Draft cleared";
+        updateComposerPreview();
+    }
+
+    async function sendComposerMessage() {
+        const text = document.getElementById("composerMessageInput").value;
+        const status = document.getElementById("composerSendStatus");
+        if (!composerCurrentChat) {
+            status.textContent = "Select a conversation before sending.";
+            return;
+        }
+        if (!text.trim()) {
+            status.textContent = "Write a message before sending.";
+            return;
+        }
+        const chat = composerCurrentChat;
+        const numberId = activeNumberId;
+        composerSendInProgress = true;
+        status.textContent = "Sending…";
+        updateComposerConnectionState();
+        const idempotencyKey = window.crypto?.randomUUID
+            ? window.crypto.randomUUID()
+            : `send-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        try {
+            const latestSessions = await loadWhatsAppSessions();
+            if (composerCurrentChat !== chat || activeNumberId !== numberId) {
+                throw new Error("The selected account or conversation changed. Review and send again.");
+            }
+            if (!latestSessions?.some((session) =>
+                String(session.numberId) === numberId && session.connected
+            )) {
+                throw new Error("The selected WhatsApp number is disconnected.");
+            }
+            const result = await composerRequest("/api/management/messages/send", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    numberId,
+                    chat,
+                    text,
+                    idempotencyKey
+                })
+            });
+            if (composerCurrentChat === chat && activeNumberId === numberId) {
+                status.textContent = result.warning ? "Sent; archive confirmation pending." : "Sent";
+                if (document.getElementById("composerMessageInput").value === text) {
+                    document.getElementById("composerMessageInput").value = "";
+                    updateComposerPreview();
+                }
+            }
+            showToast(`WhatsApp message sent to ${chat}.`, "success");
+            await Promise.all([loadComposerConversation(true), loadComposerConversations(true)]);
+        } catch (error) {
+            if (composerCurrentChat === chat && activeNumberId === numberId) {
+                status.textContent = "Failed: " + (error.message || "Message could not be sent.");
+            }
+            showToast(error.message || "Message could not be sent.", "error", { sound: true });
+        } finally {
+            composerSendInProgress = false;
+            updateComposerConnectionState();
+        }
+    }
+
+    async function generateComposerDraft(transform) {
+        if (!composerCurrentChat || composerDraftInProgress) return;
+        const instructions = document.getElementById("composerAiInstructions").value;
+        const sourceDraft = document.getElementById("composerMessageInput").value;
+        const chat = composerCurrentChat;
+        const numberId = activeNumberId;
+        const status = document.getElementById("composerSendStatus");
+        composerDraftInProgress = true;
+        status.textContent = "Generating a draft…";
+        updateComposerConnectionState();
+        try {
+            const result = await composerRequest("/api/management/messages/draft", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    numberId,
+                    chat,
+                    instructions,
+                    sourceDraft,
+                    transform
+                })
+            });
+            if (composerCurrentChat === chat && activeNumberId === numberId &&
+                document.getElementById("composerMessageInput").value === sourceDraft &&
+                document.getElementById("composerAiInstructions").value === instructions) {
+                document.getElementById("composerMessageInput").value = result.draft;
+                status.textContent = "AI draft ready. Review it before sending.";
+                updateComposerPreview();
+                showToast("AI draft added to the editor. It has not been sent.", "success");
+            } else {
+                showToast("AI draft was generated for the previous conversation and was not inserted.", "info");
+            }
+        } catch (error) {
+            if (composerCurrentChat === chat && activeNumberId === numberId) {
+                status.textContent = error.message || "AI could not create a draft.";
+            }
+            showToast(error.message || "AI could not create a draft.", "error", { sound: true });
+        } finally {
+            composerDraftInProgress = false;
+            updateComposerConnectionState();
         }
     }
 
@@ -1235,6 +1802,7 @@
         dashboard: "Dashboard",
         whatsapp: "WhatsApp",
         training: "AI Training",
+        composer: "Message Composer",
         archive: "Archive",
         settings: "Settings"
     };
@@ -1251,7 +1819,7 @@
             event.preventDefault();
         }
 
-        const supportedView = ["dashboard", "whatsapp", "archive", "training", "settings"].includes(viewName)
+        const supportedView = ["dashboard", "whatsapp", "archive", "training", "composer", "settings"].includes(viewName)
             ? viewName
             : "dashboard";
 
@@ -1274,6 +1842,16 @@
         }
         if (supportedView === "settings") {
             loadAccountSettings();
+        }
+        if (supportedView === "composer") {
+            loadComposerConversations();
+            if (composerRefreshTimer) clearInterval(composerRefreshTimer);
+            composerRefreshTimer = setInterval(() => {
+                if (composerCurrentChat) loadComposerConversation(true);
+            }, 10000);
+        } else if (composerRefreshTimer) {
+            clearInterval(composerRefreshTimer);
+            composerRefreshTimer = null;
         }
     }
 
@@ -1867,6 +2445,18 @@
         });
         searchArchive();
     }
+
+    document.getElementById("composerConversationSearch").addEventListener("input", () => {
+        if (composerSearchTimer) clearTimeout(composerSearchTimer);
+        composerSearchTimer = setTimeout(() => loadComposerConversations(), 250);
+    });
+    document.getElementById("composerMessageInput").addEventListener("input", updateComposerPreview);
+    document.getElementById("composerOverrideStatus").addEventListener("click", handleComposerOverrideAction);
+    document.querySelectorAll("[data-composer-transform]").forEach((button) => {
+        button.addEventListener("click", () => generateComposerDraft(button.dataset.composerTransform));
+    });
+    updateOverrideForm();
+    updateComposerPreview();
 
     loadCurrentUser();
 </script>

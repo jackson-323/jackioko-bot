@@ -59,3 +59,4 @@ database/cohere-style-profiles.json
 database/cohere-style-profiles.json.generated-ids.json
 database/training-examples.json
 database/account-ai-settings.json
+database/manual-reply-overrides.json

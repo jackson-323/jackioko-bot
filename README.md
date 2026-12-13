@@ -40,6 +40,23 @@ notification, preview privacy, and additional Cohere response controls.
 Training examples and AI settings are stored in ignored runtime files under
 `database/`.
 
+### Message Composer and reply overrides
+
+The authenticated dashboard's **Message Composer** uses the selected account's
+existing WhatsApp session to send messages to archived conversations. AI Assist
+uses that account's personality, language/style settings, approved examples,
+and recent conversation context; generated text is only a draft in the editor
+until you send it.
+
+You can also configure one pending **Override Next Reply** per conversation.
+Exact-message overrides preserve the supplied text; instruction overrides use
+Cohere and can require approval before sending. Overrides are scoped to the
+logged-in account, WhatsApp number, and conversation, and support editing,
+cancellation, and expiry. Pausing replies for a conversation suppresses both
+normal AI replies and overrides there. Manual and automatic sends share the
+existing session manager and outgoing archive path. Delivery still depends on
+the selected WhatsApp session being connected.
+
 ## Installation
 
 ```bash
