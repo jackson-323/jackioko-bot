@@ -7,10 +7,16 @@ const test = require('node:test');
 const originalMinDelay = process.env.COHERE_MIN_REPLY_DELAY_MS;
 const originalMaxDelay = process.env.COHERE_MAX_REPLY_DELAY_MS;
 const originalStylePath = process.env.COHERE_STYLE_PROFILE_FILE;
+const originalTrainingPath = process.env.JACKIOKO_TRAINING_FILE;
+const originalAiSettingsPath = process.env.JACKIOKO_AI_SETTINGS_FILE;
 const profilePath = path.join(os.tmpdir(), `cohere-service-test-${process.pid}.json`);
+const trainingPath = path.join(os.tmpdir(), `cohere-training-test-${process.pid}.json`);
+const aiSettingsPath = path.join(os.tmpdir(), `cohere-ai-settings-test-${process.pid}.json`);
 process.env.COHERE_MIN_REPLY_DELAY_MS = '45000';
 process.env.COHERE_MAX_REPLY_DELAY_MS = '65000';
 process.env.COHERE_STYLE_PROFILE_FILE = profilePath;
+process.env.JACKIOKO_TRAINING_FILE = trainingPath;
+process.env.JACKIOKO_AI_SETTINGS_FILE = aiSettingsPath;
 
 const databasePath = require.resolve('../lib/database');
 const loggerPath = require.resolve('../lib/logger');
@@ -29,12 +35,18 @@ require.cache[loggerPath] = {
 
 const { replyToIncoming, cancelPendingReplies } = require('../lib/cohere');
 const cohereStyle = require('../lib/cohere-style');
+const accountAiSettings = require('../modules/account-ai-settings');
+const training = require('../modules/training');
 if (originalMinDelay === undefined) delete process.env.COHERE_MIN_REPLY_DELAY_MS;
 else process.env.COHERE_MIN_REPLY_DELAY_MS = originalMinDelay;
 if (originalMaxDelay === undefined) delete process.env.COHERE_MAX_REPLY_DELAY_MS;
 else process.env.COHERE_MAX_REPLY_DELAY_MS = originalMaxDelay;
 if (originalStylePath === undefined) delete process.env.COHERE_STYLE_PROFILE_FILE;
 else process.env.COHERE_STYLE_PROFILE_FILE = originalStylePath;
+if (originalTrainingPath === undefined) delete process.env.JACKIOKO_TRAINING_FILE;
+else process.env.JACKIOKO_TRAINING_FILE = originalTrainingPath;
+if (originalAiSettingsPath === undefined) delete process.env.JACKIOKO_AI_SETTINGS_FILE;
+else process.env.JACKIOKO_AI_SETTINGS_FILE = originalAiSettingsPath;
 
 function makeMessage({
   id,
@@ -168,9 +180,19 @@ test('Cohere waits, keeps conversations independent, and deduplicates queued mes
 
     const followUp = replyToIncoming(
       sock,
-      makeMessage({ id: 'private-follow-up', text: 'Follow up' }),
+      makeMessage({ id: 'private-follow-up', text: 'How do I reset my password?' }),
       { scope: 'main' }
     );
+    await fs.writeFile(trainingPath, JSON.stringify({
+      [training.safeScope('main')]: {
+        example: {
+          id: 'example',
+          status: 'approved',
+          original: 'How do I reset my password?',
+          preferred: 'Use the reset link in account settings.'
+        }
+      }
+    }));
     await flushMicrotasks();
     const followUpTimer = [...clock.timers.values()][0];
     assert.ok(followUpTimer.delay >= 45000);
@@ -180,6 +202,7 @@ test('Cohere waits, keeps conversations independent, and deduplicates queued mes
     clock.advance(followUpTimer.dueAt - clock.now());
     await flushMicrotasks();
     assert.equal(await followUp, true);
+    assert.match(requests[2].body.messages[0].content, /Use the reset link in account settings/);
     assert.deepEqual(
       requests[2].body.messages.map(({ role }) => role),
       ['system', 'user', 'assistant', 'user']
@@ -239,12 +262,26 @@ test('Cohere waits, keeps conversations independent, and deduplicates queued mes
     clock.advance([...clock.timers.values()][0].dueAt - clock.now());
     await flushMicrotasks();
     assert.equal(await disconnected, false);
+
+    sock.ws.readyState = 1;
+    await accountAiSettings.set('disabled-scope', { enabled: false });
+    const requestCountBeforeDisabledReply = requests.length;
+    const disabledReply = replyToIncoming(
+      sock,
+      makeMessage({ id: 'ai-disabled' }),
+      { scope: 'disabled-scope' }
+    );
+    await flushMicrotasks();
+    assert.equal(await disabledReply, false);
+    assert.equal(requests.length, requestCountBeforeDisabledReply);
   } finally {
     clock.restore();
     global.fetch = originalFetch;
     if (originalApiKey === undefined) delete process.env.COHERE_API_KEY;
     else process.env.COHERE_API_KEY = originalApiKey;
     await fs.rm(profilePath, { force: true });
+    await fs.rm(trainingPath, { force: true });
+    await fs.rm(aiSettingsPath, { force: true });
   }
 });
 

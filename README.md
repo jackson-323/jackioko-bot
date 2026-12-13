@@ -16,6 +16,23 @@ This project contains no loader, relay server, ZIP extraction bootstrap, or conc
 - Express status routes: `/`, `/ping`, `/status`
 - Auto read, react, typing, recording, contact save, welcome, goodbye, anti-delete, anti-link, anti-bot, and database backup controls
 
+### Account-aware AI training
+
+The web dashboard's **AI Training** section accepts WhatsApp chat exports and
+labelled transcripts. It extracts user/assistant turn pairs, imports up to 100
+unique pairs per request as approved examples, and skips repeated pairs. For
+transcripts with custom speaker names, enter the assistant and user names so
+their turns are classified correctly. Remove private details before importing.
+
+Approved examples are isolated by logged-in account and WhatsApp number. When
+an incoming message is eligible for a Cohere response, the bot ranks approved
+examples by lexical relevance and adds up to four matching pairs to that
+request's prompt. This is retrieval-based prompt enrichment; it does not
+fine-tune Cohere's underlying model. The AI settings page can enable or disable
+automatic AI replies and configure language, tone, style, and reply length for
+the selected number. Training examples and AI settings are stored in ignored
+runtime files under `database/`.
+
 ## Installation
 
 ```bash

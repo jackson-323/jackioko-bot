@@ -180,9 +180,16 @@
 
             <h1 id="pageTitle">Dashboard</h1>
 
-            <div class="status">
+            <label class="account-switcher" for="activeAccountSelect">
+                Active number
+                <select id="activeAccountSelect" onchange="changeActiveAccount(this.value)">
+                    <option value="default">Default account</option>
+                </select>
+            </label>
+
+            <div id="systemStatus" class="status">
                 <span class="status-dot"></span>
-                System Online
+                Checking status
             </div>
 
         </div>
@@ -199,8 +206,7 @@
 
             <p>
                 Your private WhatsApp archive platform.
-                Connect your WhatsApp account and securely manage
-                your archived messages.
+                Connect your numbers, manage AI behaviour, and teach replies using your own approved examples.
             </p>
 
         </section>
@@ -218,7 +224,7 @@
                     Archived Messages
                 </div>
 
-                <div class="card-value">
+                <div id="dashboardMessageCount" class="card-value">
                     —
                 </div>
 
@@ -233,8 +239,8 @@
                     WhatsApp
                 </div>
 
-                <div class="card-value">
-                    Not Connected
+                <div id="dashboardConnections" class="card-value">
+                    —
                 </div>
 
             </div>
@@ -242,14 +248,14 @@
 
             <div class="card">
 
-                <div class="card-icon">🗄️</div>
+                <div class="card-icon">🎓</div>
 
                 <div class="card-title">
-                    Archive Status
+                    Approved training examples
                 </div>
 
-                <div class="card-value">
-                    Ready
+                <div id="dashboardTrainingCount" class="card-value">
+                    —
                 </div>
 
             </div>
@@ -324,17 +330,69 @@
                 <button class="btn btn-secondary" type="button" onclick="loadTrainingExamples()">Refresh</button>
             </div>
             <div id="trainingNotice" class="archive-notice"></div>
-            <div class="archive-layout" style="grid-template-columns:minmax(240px,1fr) 2fr;">
+            <div class="training-import-panel">
                 <div class="archive-numbers-panel">
-                    <h3>Add example</h3>
-                    <label>Original message<textarea id="trainingOriginal" rows="4" style="width:100%;"></textarea></label>
-                    <label>Preferred response<textarea id="trainingPreferred" rows="5" style="width:100%;"></textarea></label>
-                    <button class="btn" type="button" onclick="saveTrainingExample()">Save pending</button>
+                    <h3>Learn from a conversation</h3>
+                    <p class="archive-subtitle">Paste a chat export or labelled transcript. Remove private details first. We keep only user/assistant turn pairs, mark them approved, and retrieve relevant examples for future replies on this number.</p>
+                    <label>Assistant/your speaker name (optional)<input id="trainingAssistantName" type="text" placeholder="You, Me, Assistant, or your WhatsApp name"></label>
+                    <label>Other speaker name (optional)<input id="trainingUserName" type="text" placeholder="Contact name"></label>
+                    <label>Conversation<textarea id="trainingConversation" rows="12" placeholder="Contact: Hi, do you deliver?&#10;You: Yes, we deliver nationwide."></textarea></label>
+                    <button id="importConversationButton" class="btn" type="button" onclick="importTrainingConversation()">Import & learn from conversation</button>
+                    <p id="trainingImportResult" class="archive-notice" role="status"></p>
+                    <details class="manual-example">
+                        <summary>Add one example manually</summary>
+                        <label>Original message<input id="manualTrainingOriginal" maxlength="4000"></label>
+                        <label>Preferred reply<textarea id="manualTrainingPreferred" rows="4" maxlength="4000"></textarea></label>
+                        <button class="btn btn-secondary" type="button" onclick="saveManualTrainingExample()">Save for review</button>
+                    </details>
                 </div>
                 <div class="archive-content">
+                    <div class="training-list-heading">
+                        <div>
+                            <h3>Learned examples</h3>
+                            <p class="archive-subtitle">Approved examples influence replies through relevance-ranked prompt retrieval.</p>
+                        </div>
+                        <button class="btn btn-secondary" type="button" onclick="loadTrainingExamples()">Refresh</button>
+                    </div>
                     <div id="trainingExamples" class="archive-messages"></div>
                 </div>
             </div>
+        </section>
+
+        <section id="settingsView" class="portal-view" data-view-panel="settings" style="display:none;">
+            <div class="archive-heading">
+                <div>
+                    <p class="archive-eyebrow">ACCOUNT CONFIGURATION</p>
+                    <h2>AI settings & personality</h2>
+                    <p class="archive-subtitle">These preferences apply to the selected WhatsApp number.</p>
+                </div>
+                <button class="btn btn-secondary" type="button" onclick="loadAccountSettings()">Reload settings</button>
+            </div>
+            <div id="settingsNotice" class="archive-notice" role="status"></div>
+            <form class="settings-grid" onsubmit="saveAccountSettings(event)">
+                <section class="settings-card">
+                    <h3>AI behaviour</h3>
+                    <label class="settings-toggle"><input id="aiEnabledSetting" type="checkbox"> Enable AI replies</label>
+                    <p class="archive-subtitle">Commands continue to work when AI replies are disabled. The setting is scoped to the selected number.</p>
+                    <label>Preferred language<input id="aiLanguageSetting" maxlength="40" placeholder="English"></label>
+                </section>
+                <section class="settings-card">
+                    <h3>Personality</h3>
+                    <label>Writing tone
+                        <select id="aiToneSetting">
+                            <option value="friendly">Friendly</option><option value="professional">Professional</option>
+                            <option value="casual">Casual</option><option value="warm">Warm</option><option value="formal">Formal</option>
+                        </select>
+                    </label>
+                    <label>Conversation style
+                        <select id="aiStyleSetting"><option value="concise">Concise</option><option value="balanced">Balanced</option><option value="detailed">Detailed</option></select>
+                    </label>
+                    <label>Reply length
+                        <select id="aiLengthSetting"><option value="short">Short</option><option value="medium">Medium</option><option value="long">Long</option></select>
+                    </label>
+                </section>
+                <div class="settings-actions"><button id="saveSettingsButton" class="btn" type="submit">Save settings</button></div>
+            </form>
         </section>
 
 
@@ -642,7 +700,9 @@
                 "dashboard"
             ).style.display = "flex";
 
-            loadWhatsAppSessions();
+            navigatePortalView("dashboard");
+            await loadWhatsAppSessions();
+            await Promise.all([loadDashboardOverview(), loadAccountSettings()]);
             startWhatsAppSessionRefresh();
 
         } catch (error) {
@@ -701,17 +761,55 @@
     // =========================
 
     let activeWhatsAppNumberId = null;
+    let activeNumberId = "default";
     let whatsappRefreshTimer = null;
+    let dashboardRefreshTimer = null;
+
+    function updateActiveAccountOptions(sessions) {
+        const select = document.getElementById("activeAccountSelect");
+        if (!select) return;
+        const previous = activeNumberId;
+        const options = ['<option value="default">Default account</option>'];
+        for (const session of sessions) {
+            const id = String(session.numberId || "");
+            if (!id || id === "default") continue;
+            options.push(`<option value="${escapeWhatsAppHtml(id)}">${escapeWhatsAppHtml(session.number || id)}</option>`);
+        }
+        select.innerHTML = options.join("");
+        const stillPresent = sessions.some((session) => String(session.numberId) === previous);
+        const preferred = sessions.find((session) => session.connected) || sessions[0];
+        activeNumberId = stillPresent
+            ? previous
+            : previous === "default" && preferred
+                ? String(preferred.numberId)
+                : "default";
+        select.value = activeNumberId;
+    }
+
+    function managementUrl(route) {
+        const separator = route.includes("?") ? "&" : "?";
+        return route + separator + "numberId=" + encodeURIComponent(activeNumberId);
+    }
+
+    async function changeActiveAccount(numberId) {
+        activeNumberId = numberId || "default";
+        await Promise.all([loadDashboardOverview(), loadAccountSettings(), loadTrainingExamples()]);
+    }
 
     function startWhatsAppSessionRefresh() {
         stopWhatsAppSessionRefresh();
         whatsappRefreshTimer = setInterval(loadWhatsAppSessions, 5000);
+        dashboardRefreshTimer = setInterval(loadDashboardOverview, 30000);
     }
 
     function stopWhatsAppSessionRefresh() {
         if (whatsappRefreshTimer) {
             clearInterval(whatsappRefreshTimer);
             whatsappRefreshTimer = null;
+        }
+        if (dashboardRefreshTimer) {
+            clearInterval(dashboardRefreshTimer);
+            dashboardRefreshTimer = null;
         }
     }
 
@@ -748,7 +846,9 @@
                 throw new Error(data.message || "Unable to load WhatsApp sessions.");
             }
 
-            renderWhatsAppSessions(data.sessions || []);
+            const sessions = data.sessions || [];
+            renderWhatsAppSessions(sessions);
+            updateActiveAccountOptions(sessions);
         } catch (error) {
             console.error("WhatsApp sessions error:", error);
             container.innerHTML =
@@ -985,16 +1085,13 @@
             event.preventDefault();
         }
 
-        const supportedView = ["dashboard", "whatsapp", "archive", "training"].includes(viewName)
+        const supportedView = ["dashboard", "whatsapp", "archive", "training", "settings"].includes(viewName)
             ? viewName
             : "dashboard";
 
         document.querySelectorAll("[data-view-panel]").forEach((panel) => {
             const panelView = panel.dataset.viewPanel;
-            const visible = supportedView === "dashboard"
-                ? ["dashboard", "whatsapp"].includes(panelView)
-                : panelView === supportedView;
-            panel.style.display = visible ? "" : "none";
+            panel.style.display = panelView === supportedView ? "" : "none";
         });
 
         document.querySelectorAll(".nav-item[data-view]").forEach((item) => {
@@ -1008,6 +1105,9 @@
         }
         if (supportedView === "training") {
             loadTrainingExamples();
+        }
+        if (supportedView === "settings") {
+            loadAccountSettings();
         }
     }
 
@@ -1023,7 +1123,7 @@
         if (!container) return;
         container.innerHTML = '<p class="archive-muted">Loading examples...</p>';
         try {
-            const response = await fetch("/api/management/training");
+            const response = await fetch(managementUrl("/api/management/training"));
             const data = await response.json();
             if (!response.ok) throw new Error(data.error || "Unable to load training examples.");
             if (!data.data.length) {
@@ -1032,11 +1132,21 @@
             }
             container.innerHTML = data.data.map((item) => `
                 <article class="archive-message">
-                    <strong>${item.status}</strong>
+                    <div class="training-example-heading"><strong>${escapeWhatsAppHtml(item.status)}</strong><small>${escapeWhatsAppHtml(item.source || "manual")}</small></div>
                     <p><b>User:</b> ${escapeArchiveText(item.original)}</p>
                     <p><b>Preferred:</b> ${escapeArchiveText(item.preferred)}</p>
-                    <button class="btn btn-secondary" type="button" onclick="approveTrainingExample('${item.id}')">Approve</button>
-                    <button class="btn btn-quiet" type="button" onclick="deleteTrainingExample('${item.id}')">Delete</button>
+                    <details class="training-edit">
+                        <summary>Edit example</summary>
+                        <label>Original message<textarea id="training-original-${escapeWhatsAppHtml(item.id)}" rows="2">${escapeArchiveText(item.original)}</textarea></label>
+                        <label>Preferred reply<textarea id="training-preferred-${escapeWhatsAppHtml(item.id)}" rows="3">${escapeArchiveText(item.preferred)}</textarea></label>
+                        <button class="btn btn-secondary" type="button" onclick="saveTrainingEdit('${encodeURIComponent(item.id)}')">Save changes</button>
+                    </details>
+                    <div class="training-example-actions">
+                        ${item.status === "approved"
+                            ? `<button class="btn btn-quiet" type="button" onclick="setTrainingStatus('${encodeURIComponent(item.id)}','rejected')">Exclude</button>`
+                            : `<button class="btn btn-secondary" type="button" onclick="setTrainingStatus('${encodeURIComponent(item.id)}','approved')">Approve</button>`}
+                        <button class="btn btn-quiet" type="button" onclick="deleteTrainingExample('${encodeURIComponent(item.id)}')">Delete</button>
+                    </div>
                 </article>
             `).join("");
             if (notice) notice.textContent = "";
@@ -1049,37 +1159,190 @@
         }
     }
 
-    async function saveTrainingExample() {
-        const original = document.getElementById("trainingOriginal").value.trim();
-        const preferred = document.getElementById("trainingPreferred").value.trim();
-        if (!original || !preferred) return;
-        const response = await fetch("/api/management/training", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ original, preferred, status: "pending" })
-        });
-        const data = await response.json();
-        if (response.ok) {
-            document.getElementById("trainingOriginal").value = "";
-            document.getElementById("trainingPreferred").value = "";
+    async function saveManualTrainingExample() {
+        const notice = document.getElementById("trainingImportResult");
+        const original = document.getElementById("manualTrainingOriginal").value.trim();
+        const preferred = document.getElementById("manualTrainingPreferred").value.trim();
+        if (!original || !preferred) {
+            notice.textContent = "Enter both a user message and preferred reply.";
+            return;
+        }
+        try {
+            const response = await fetch(managementUrl("/api/management/training"), {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ original, preferred, status: "pending" })
+            });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error || "Unable to save example.");
+            document.getElementById("manualTrainingOriginal").value = "";
+            document.getElementById("manualTrainingPreferred").value = "";
+            notice.textContent = "Example saved pending review.";
             await loadTrainingExamples();
-        } else {
-            document.getElementById("trainingNotice").textContent = data.error || "Unable to save example.";
+            await loadDashboardOverview();
+        } catch (error) {
+            notice.textContent = error.message;
         }
     }
 
-    async function approveTrainingExample(id) {
-        await fetch("/api/management/training/" + encodeURIComponent(id), {
+    async function saveTrainingEdit(encodedId) {
+        const id = decodeURIComponent(encodedId);
+        const original = document.getElementById("training-original-" + id).value.trim();
+        const preferred = document.getElementById("training-preferred-" + id).value.trim();
+        const response = await fetch(managementUrl("/api/management/training/" + encodedId), {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ status: "approved" })
+            body: JSON.stringify({ original, preferred })
         });
+        const result = await response.json();
+        if (!response.ok) {
+            document.getElementById("trainingNotice").textContent = result.error || "Unable to update example.";
+            return;
+        }
         await loadTrainingExamples();
     }
 
+    async function importTrainingConversation() {
+        const button = document.getElementById("importConversationButton");
+        const result = document.getElementById("trainingImportResult");
+        const conversation = document.getElementById("trainingConversation").value;
+        if (!conversation.trim()) {
+            result.textContent = "Paste a conversation first.";
+            return;
+        }
+        button.disabled = true;
+        result.textContent = "Reading conversation and creating approved examples...";
+        try {
+            const response = await fetch(managementUrl("/api/management/training/import"), {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    conversation,
+                    assistantName: document.getElementById("trainingAssistantName").value.trim(),
+                    userName: document.getElementById("trainingUserName").value.trim()
+                })
+            });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || "Unable to import conversation.");
+            const summary = data.data.imported === 0 && data.data.duplicatesSkipped
+                ? `No new examples added; ${data.data.duplicatesSkipped} matching pairs were already learned.`
+                : data.data.imported === 0 && data.data.totalPairs === 0
+                ? "No user/assistant turns were recognized. Set the assistant speaker name and try again."
+                : `${data.data.imported} approved examples learned and ready for relevant AI replies.${data.data.truncated ? " Only the first 100 were imported." : ""}`;
+            result.textContent = summary;
+            result.style.color = data.data.imported ? "var(--mint)" : "";
+            await loadTrainingExamples();
+            await loadDashboardOverview();
+        } catch (error) {
+            result.textContent = error.message;
+            result.style.color = "#f08a8a";
+        } finally {
+            button.disabled = false;
+        }
+    }
+
+    async function setTrainingStatus(id, status) {
+        const response = await fetch(managementUrl("/api/management/training/" + id), {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ status })
+        });
+        const data = await response.json();
+        if (!response.ok) {
+            document.getElementById("trainingNotice").textContent = data.error || "Unable to update example.";
+            return;
+        }
+        await Promise.all([loadTrainingExamples(), loadDashboardOverview()]);
+    }
+
     async function deleteTrainingExample(id) {
-        await fetch("/api/management/training/" + encodeURIComponent(id), { method: "DELETE" });
-        await loadTrainingExamples();
+        const response = await fetch(managementUrl("/api/management/training/" + id), { method: "DELETE" });
+        const data = await response.json();
+        if (!response.ok) {
+            document.getElementById("trainingNotice").textContent = data.error || "Unable to delete example.";
+            return;
+        }
+        await Promise.all([loadTrainingExamples(), loadDashboardOverview()]);
+    }
+
+    async function loadAccountSettings() {
+        const notice = document.getElementById("settingsNotice");
+        if (!notice) return;
+        notice.textContent = "Loading settings...";
+        try {
+            const response = await fetch(managementUrl("/api/management/settings"));
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error || "Unable to load settings.");
+            const settings = result.data;
+            document.getElementById("aiEnabledSetting").checked = settings.enabled !== false;
+            document.getElementById("aiLanguageSetting").value = settings.personality.preferredLanguage || "English";
+            document.getElementById("aiToneSetting").value = settings.personality.writingTone || "friendly";
+            document.getElementById("aiStyleSetting").value = settings.personality.conversationStyle || "concise";
+            document.getElementById("aiLengthSetting").value = settings.personality.replyLength || "medium";
+            notice.textContent = "";
+        } catch (error) {
+            notice.textContent = error.message;
+            notice.style.color = "#f08a8a";
+        }
+    }
+
+    async function saveAccountSettings(event) {
+        event.preventDefault();
+        const button = document.getElementById("saveSettingsButton");
+        const notice = document.getElementById("settingsNotice");
+        button.disabled = true;
+        notice.textContent = "Saving...";
+        try {
+            const response = await fetch(managementUrl("/api/management/settings"), {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    enabled: document.getElementById("aiEnabledSetting").checked,
+                    personality: {
+                        preferredLanguage: document.getElementById("aiLanguageSetting").value.trim(),
+                        writingTone: document.getElementById("aiToneSetting").value,
+                        conversationStyle: document.getElementById("aiStyleSetting").value,
+                        replyLength: document.getElementById("aiLengthSetting").value
+                    }
+                })
+            });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error || "Unable to save settings.");
+            notice.textContent = "Settings saved for the selected number.";
+            notice.style.color = "var(--mint)";
+            await loadDashboardOverview();
+        } catch (error) {
+            notice.textContent = error.message;
+            notice.style.color = "#f08a8a";
+        } finally {
+            button.disabled = false;
+        }
+    }
+
+    async function loadDashboardOverview() {
+        const status = document.getElementById("systemStatus");
+        try {
+            const [overviewResponse, archiveResponse] = await Promise.all([
+                fetch(managementUrl("/api/management/overview")),
+                fetch("/api/archive/numbers")
+            ]);
+            const overview = await overviewResponse.json();
+            const archives = await archiveResponse.json();
+            if (!overviewResponse.ok || !archiveResponse.ok) {
+                throw new Error(overview.error || archives.error || "Unable to load dashboard.");
+            }
+            const sessions = overview.data.accounts || [];
+            const connected = sessions.filter((account) => account.connected).length;
+            const archiveNumbers = archives.data || [];
+            const archived = archiveNumbers.reduce((sum, account) => sum + (Number(account.messageCount) || 0), 0);
+            document.getElementById("dashboardMessageCount").textContent = archived.toLocaleString();
+            document.getElementById("dashboardConnections").textContent = `${connected} / ${sessions.length}`;
+            document.getElementById("dashboardTrainingCount").textContent =
+                `${overview.data.approvedExamples} approved`;
+            status.innerHTML = `<span class="status-dot ${connected ? "" : "status-dot-idle"}"></span>${overview.data.aiEnabled ? "AI enabled" : "AI paused"} · ${connected} connected`;
+        } catch (error) {
+            if (status) status.textContent = error.message;
+        }
     }
 
     function setArchiveNotice(message, isError = false) {

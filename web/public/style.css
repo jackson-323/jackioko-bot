@@ -14,6 +14,9 @@
     --green: #00a884;
     --green-dark: #008f72;
     --border: #26343d;
+    --mint: #55f0c0;
+    --cyan: #66d9ff;
+    --violet: #9c8bff;
 }
 
 body {
@@ -21,6 +24,9 @@ body {
     background: var(--bg);
     color: var(--text);
     min-height: 100vh;
+    background-image:
+        radial-gradient(ellipse at 82% 4%, rgba(0, 168, 132, 0.13), transparent 34rem),
+        radial-gradient(ellipse at 12% 95%, rgba(102, 217, 255, 0.08), transparent 32rem);
 }
 
 /* App layout */
@@ -73,7 +79,7 @@ body {
 
 .nav-item:hover,
 .nav-item.active {
-    background: var(--panel);
+    background: linear-gradient(110deg, rgba(0, 168, 132, 0.2), rgba(32, 44, 51, 0.85));
     color: var(--text);
 }
 
@@ -160,6 +166,13 @@ body {
     border: 1px solid var(--border);
     border-radius: 14px;
     padding: 22px;
+    transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.card:hover {
+    transform: translateY(-3px);
+    border-color: rgba(85, 240, 192, 0.45);
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.2);
 }
 
 .card-icon {
@@ -325,6 +338,191 @@ body {
 
     .cards {
         grid-template-columns: 1fr;
+    }
+}
+
+.account-switcher {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.account-switcher select,
+.settings-card input:not([type="checkbox"]),
+.settings-card select,
+.training-import-panel input,
+.training-import-panel textarea {
+    width: 100%;
+    padding: 11px 12px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: #101c23;
+    color: var(--text);
+    font: inherit;
+    outline: none;
+}
+
+.account-switcher select {
+    width: auto;
+    min-width: 170px;
+}
+
+.account-switcher select:focus,
+.settings-card input:focus,
+.settings-card select:focus,
+.training-import-panel input:focus,
+.training-import-panel textarea:focus {
+    border-color: var(--mint);
+    box-shadow: 0 0 0 3px rgba(85, 240, 192, 0.1);
+}
+
+.training-import-panel {
+    display: grid;
+    grid-template-columns: minmax(280px, 0.8fr) minmax(0, 1.4fr);
+    gap: 18px;
+}
+
+.training-import-panel .archive-numbers-panel,
+.training-import-panel .archive-content,
+.settings-card {
+    background: linear-gradient(150deg, rgba(32, 44, 51, 0.96), rgba(17, 27, 33, 0.98));
+    box-shadow: 0 16px 42px rgba(0, 0, 0, 0.16);
+}
+
+.training-import-panel label,
+.settings-card label {
+    display: grid;
+    gap: 8px;
+    margin: 15px 0;
+    color: #b6c4ca;
+    font-size: 13px;
+}
+
+.training-import-panel textarea {
+    resize: vertical;
+    min-height: 210px;
+    line-height: 1.55;
+}
+
+.training-import-panel .archive-subtitle {
+    line-height: 1.55;
+}
+
+.training-list-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.training-example-heading,
+.training-example-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.training-example-heading strong {
+    color: var(--mint);
+    text-transform: capitalize;
+}
+
+.training-example-heading small {
+    color: var(--muted);
+}
+
+.training-example-actions {
+    justify-content: flex-start;
+    margin-top: 12px;
+}
+
+.training-example-actions .btn,
+.settings-actions .btn,
+.training-import-panel > .archive-numbers-panel > .btn {
+    min-height: 40px;
+}
+
+.settings-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+}
+
+.settings-card {
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 22px;
+}
+
+.settings-card h3 {
+    margin-bottom: 16px;
+    color: var(--mint);
+}
+
+.settings-toggle {
+    display: flex !important;
+    align-items: center;
+    gap: 10px !important;
+}
+
+.settings-toggle input {
+    accent-color: var(--green);
+    width: 18px;
+    height: 18px;
+}
+
+.settings-actions {
+    grid-column: 1 / -1;
+    display: flex;
+    justify-content: flex-end;
+}
+
+.status-dot-idle {
+    background: #f0b86e;
+    box-shadow: none !important;
+}
+
+.status-dot {
+    box-shadow: 0 0 12px rgba(85, 240, 192, 0.75);
+}
+
+button:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
+@media (max-width: 900px) {
+    .training-import-panel {
+        grid-template-columns: 1fr;
+    }
+
+    .topbar {
+        flex-wrap: wrap;
+        gap: 14px;
+    }
+}
+
+@media (max-width: 560px) {
+    .settings-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .settings-actions {
+        grid-column: auto;
+    }
+
+    .account-switcher {
+        width: 100%;
+        justify-content: space-between;
+    }
+
+    .account-switcher select {
+        flex: 1;
+        min-width: 0;
     }
 }
 /* =========================
